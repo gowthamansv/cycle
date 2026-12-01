@@ -11,6 +11,12 @@ import {
   AnalyticsUserRole,
   PosthogService,
 } from '../../services/posthog.service';
+import {
+  ForgotPasswordRequest,
+  ForgotPasswordResponse,
+  ResetPasswordRequest,
+  ResetPasswordResponse,
+} from '../../models/api.models';
 
 export type UserRole = 'admin' | 'user' | 'staff' | 'customer';
 
@@ -55,6 +61,8 @@ interface AuthTrackingContext {
 }
 
 const AUTH_LOGIN_ENDPOINT = '/api/auth/login';
+const AUTH_FORGOT_PASSWORD_ENDPOINT = '/api/auth/forgot-password';
+const AUTH_RESET_PASSWORD_ENDPOINT = '/api/auth/reset-password/:token';
 const AUTH_RESPONSE_ALLOWLISTED_FIELDS = new Set(['roles', 'groups', 'facility', 'expiresAt']);
 const AUTH_ERROR_RESPONSE_ALLOWLISTED_FIELDS = new Set(['statusCode']);
 
@@ -352,6 +360,136 @@ export class AuthService {
   }
 
   /**
+   * Request a password reset link for the given registered email address.
+   */
+  forgotPassword(email: string): Observable<ForgotPasswordResponse> {
+    const payload: ForgotPasswordRequest = { email: email.trim() };
+    const requestUrl = `${this.getAuthBaseUrl()}api/auth/forgot-password`;
+
+    return this.executePublicAuthPost<ForgotPasswordRequest, ForgotPasswordResponse>(
+      requestUrl,
+      payload,
+      {
+        apiName: 'Forgot Password',
+        endpoint: AUTH_FORGOT_PASSWORD_ENDPOINT,
+        component: 'ForgotPasswordComponent',
+        defaultMessage:
+          'If an account exists with this email address, password reset instructions will be sent.',
+      }
+    );
+  }
+
+  /**
+   * Reset user password using a one-time reset token.
+   */
+  resetPassword(token: string, newPassword: string): Observable<ResetPasswordResponse> {
+    const cleanToken = token.trim();
+    const payload: ResetPasswordRequest = { newPassword };
+    const requestUrl = `${this.getAuthBaseUrl()}api/auth/reset-password/${encodeURIComponent(cleanToken)}`;
+
+    return this.executePublicAuthPost<ResetPasswordRequest, ResetPasswordResponse>(
+      requestUrl,
+      payload,
+      {
+        apiName: 'Reset Password',
+        endpoint: AUTH_RESET_PASSWORD_ENDPOINT,
+        component: 'ResetPasswordComponent',
+        defaultMessage: 'Password updated successfully',
+      }
+    );
+  }
+
+  private getAuthBaseUrl(): string {
+    try {
+      const raw = this.configService.apiUrl || this.configService.AuthUrl || '';
+      if (!raw) return '';
+      return raw.endsWith('/') ? raw : `${raw}/`;
+    } catch {
+      return '';
+    }
+  }
+
+  private executePublicAuthPost<TReq extends object, TRes extends { message: string }>(
+    requestUrl: string,
+    payload: TReq,
+    meta: {
+      apiName: string;
+      endpoint: string;
+      component: string;
+      defaultMessage: string;
+    }
+  ): Observable<TRes> {
+    const interactionId = this.posthogService.generateInteractionId();
+    const apiStartMs = this.nowMs();
+
+    this.posthogService.trackApiRequest({
+      interaction_id: interactionId,
+      api_name: meta.apiName,
+      endpoint: meta.endpoint,
+      method: 'POST',
+      component: meta.component,
+      service: 'AuthService',
+      request_content_type: 'application/json',
+      request_fields: this.posthogService.inspectPayloadFields(payload),
+      query_params_present: false,
+    });
+
+    return this.http.post<TRes>(requestUrl, payload, { observe: 'response' }).pipe(
+      tap((httpResponse) => {
+        const apiDurationMs = Math.max(0, Math.round(this.nowMs() - apiStartMs));
+        this.posthogService.trackApiResponse({
+          interaction_id: interactionId,
+          api_name: meta.apiName,
+          endpoint: meta.endpoint,
+          method: 'POST',
+          component: meta.component,
+          service: 'AuthService',
+          status_code: httpResponse.status,
+          success: true,
+          response_type: this.resolveValueType(httpResponse.body),
+          response_fields: this.posthogService.inspectPayloadFields(httpResponse.body),
+          duration_ms: apiDurationMs,
+        });
+      }),
+      map((httpResponse) => httpResponse.body ?? ({ message: meta.defaultMessage } as TRes)),
+      catchError((httpErr) => {
+        const apiDurationMs = Math.max(0, Math.round(this.nowMs() - apiStartMs));
+        const statusCode = typeof httpErr?.status === 'number' ? httpErr.status : 0;
+        const errorCategory = this.posthogService.categorizeApiError(httpErr, statusCode);
+        const errorBody = httpErr?.error;
+        const rawErrorMessage =
+          (typeof errorBody === 'object' && errorBody?.message) ||
+          (typeof errorBody === 'string' ? errorBody : null) ||
+          httpErr?.message ||
+          httpErr?.statusText;
+
+        this.posthogService.trackApiError({
+          interaction_id: interactionId,
+          api_name: meta.apiName,
+          endpoint: meta.endpoint,
+          method: 'POST',
+          component: meta.component,
+          service: 'AuthService',
+          status_code: statusCode,
+          success: false,
+          error_category: errorCategory,
+          error_message: this.posthogService.sanitizeErrorMessage(rawErrorMessage, statusCode),
+          response_type: this.resolveValueType(errorBody),
+          response_fields: this.posthogService.inspectPayloadFields(
+            errorBody,
+            AUTH_ERROR_RESPONSE_ALLOWLISTED_FIELDS
+          ),
+          fallback_triggered: false,
+          is_timeout: errorCategory === 'timeout',
+          duration_ms: apiDurationMs,
+        });
+
+        return throwError(() => httpErr);
+      })
+    );
+  }
+
+  /**
    * Local authentication handler (works seamlessly offline or in standalone frontend environment)
    */
   private authenticateLocal(usernameOrEmail: string, password: string, remember: boolean): Observable<AuthResponse> {
@@ -511,7 +649,9 @@ export class AuthService {
     const isAlreadyOnLogin =
       currentUrl.includes('/admin/login') ||
       currentUrl.includes('/login') ||
-      currentUrl.includes('/auth/login');
+      currentUrl.includes('/auth/login') ||
+      currentUrl.includes('/forgot-password') ||
+      currentUrl.includes('/resetpassword');
 
     if (!isAlreadyOnLogin) {
       const isPublicRoute = currentUrl.includes('/landing') || currentUrl.includes('/notfound');

@@ -211,11 +211,12 @@ describe('AdminLoginComponent Analytics & Interaction Tracking', () => {
       'admin_login_button_clicked',
       expect.objectContaining({
         button_name: 'Forgot Password',
-        button_text: 'Forgot?',
+        button_text: 'Forgot password?',
         button_type: 'action',
         button_enabled: true,
       })
     );
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/forgot-password']);
 
     // Submit empty form
     component.onSubmit();

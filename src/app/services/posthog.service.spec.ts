@@ -414,4 +414,10 @@ describe('PosthogService', () => {
     expect(errCall[1].error_message).not.toContain('admin@cycleservice.com');
     expect(errCall[1].error_message).not.toContain('secretToken123');
   });
+
+  it('should redact resetpassword URL tokens and classify forgot/reset routes as Authentication', () => {
+    expect(service.sanitizePath('/resetpassword/tok_secret_123')).toBe('/resetpassword/:token');
+    expect(service.resolveApplicationSection('/forgot-password')).toBe('Authentication');
+    expect(service.resolveApplicationSection('/resetpassword/tok_secret_123')).toBe('Authentication');
+  });
 });

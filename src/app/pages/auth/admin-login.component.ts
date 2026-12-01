@@ -115,9 +115,13 @@ interface FieldTrackingState {
                 <label for="password" class="block text-xs font-semibold tracking-wide text-neutral-300 uppercase">
                   Password
                 </label>
-                <span class="text-xs text-neutral-400 hover:text-[#ff6a00] cursor-pointer transition-colors" (click)="forgotPasswordPrompt()">
-                  Forgot?
-                </span>
+                <button
+                  type="button"
+                  class="text-xs text-neutral-400 hover:text-[#ff6a00] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff6a00] rounded cursor-pointer transition-colors bg-transparent border-0 p-0"
+                  (click)="forgotPasswordPrompt()"
+                >
+                  Forgot password?
+                </button>
               </div>
               <p-password 
                 #passwordRef
@@ -681,7 +685,7 @@ export class AdminLoginComponent implements OnInit, OnDestroy {
   forgotPasswordPrompt(): void {
     this.posthogService.trackButtonClick('admin_login_button_clicked', {
       button_name: 'Forgot Password',
-      button_text: 'Forgot?',
+      button_text: 'Forgot password?',
       button_type: 'action',
       component: this.componentName,
       page: this.getCurrentPagePath(),
@@ -693,7 +697,7 @@ export class AdminLoginComponent implements OnInit, OnDestroy {
       is_loading: this.isLoading,
     });
 
-    this.errorMessage = 'Please contact the Cycle Service Center administrator to reset your credentials.';
+    this.router.navigate(['/forgot-password']);
   }
 
   private trackPageEvent(

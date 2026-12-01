@@ -242,6 +242,9 @@ const ROUTE_METADATA_MAP: Record<string, RouteMetadata> = {
     '/admin/login': { pageName: 'Admin Login', section: 'Authentication' },
     '/auth/login': { pageName: 'Login', section: 'Authentication' },
     '/login': { pageName: 'Customer Login', section: 'Authentication' },
+    '/forgot-password': { pageName: 'Forgot Password', section: 'Authentication' },
+    '/resetpassword': { pageName: 'Reset Password', section: 'Authentication' },
+    '/resetpassword/:token': { pageName: 'Reset Password', section: 'Authentication' },
     '/auth/access': { pageName: 'Access Denied', section: 'Authentication' },
     '/auth/error': { pageName: 'System Error', section: 'System' },
     '/landing': { pageName: 'Landing', section: 'Public' },
@@ -271,7 +274,16 @@ const ROUTE_METADATA_MAP: Record<string, RouteMetadata> = {
     '/pages/notfound': { pageName: 'Not Found', section: 'System' },
 };
 
-const AUTH_PATHS = new Set(['/admin/login', '/auth/login', '/login', '/auth/access', '/auth/error']);
+const AUTH_PATHS = new Set([
+    '/admin/login',
+    '/auth/login',
+    '/login',
+    '/forgot-password',
+    '/resetpassword',
+    '/resetpassword/:token',
+    '/auth/access',
+    '/auth/error',
+]);
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NUMERIC_ID_PATTERN = /^\d+$/;
@@ -1139,12 +1151,17 @@ export class PosthogService {
         const sanitizedSegments = trimmed
             .split('/')
             .filter((segment) => segment.length > 0)
-            .map((segment) => {
+            .map((segment, index, allSegments) => {
                 let decoded = segment;
                 try {
                     decoded = decodeURIComponent(segment);
                 } catch {
                     decoded = segment;
+                }
+
+                const prevSegment = index > 0 ? allSegments[index - 1].toLowerCase() : '';
+                if (prevSegment === 'resetpassword' || prevSegment === 'reset-password') {
+                    return ':token';
                 }
 
                 if (EMAIL_PATTERN.test(decoded) || PHONE_PATTERN.test(decoded)) {
@@ -1174,7 +1191,14 @@ export class PosthogService {
             return 'Fleet & CRM';
         }
         if (cleanPath.startsWith('/dashboard') || cleanPath.startsWith('/admin/')) return 'Dashboard';
-        if (cleanPath.startsWith('/auth') || cleanPath.startsWith('/login')) return 'Authentication';
+        if (
+            cleanPath.startsWith('/auth') ||
+            cleanPath.startsWith('/login') ||
+            cleanPath.startsWith('/forgot-password') ||
+            cleanPath.startsWith('/resetpassword')
+        ) {
+            return 'Authentication';
+        }
         if (cleanPath.startsWith('/landing')) return 'Public';
         if (cleanPath.startsWith('/settings')) return 'Settings';
         if (cleanPath.startsWith('/reports')) return 'Reports';

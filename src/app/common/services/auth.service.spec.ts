@@ -441,4 +441,88 @@ describe('AuthService & PostHog Auth Analytics', () => {
       })
     );
   });
+
+  it('should call POST /api/auth/forgot-password with email and never log email in telemetry', () => {
+    let responseBody: any = null;
+
+    service.forgotPassword('  rider@example.com  ').subscribe((res) => {
+      responseBody = res;
+    });
+
+    const req = httpMock.expectOne((r) => r.url.endsWith('api/auth/forgot-password'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ email: 'rider@example.com' });
+
+    req.flush({
+      message: 'If an account exists with this email address, password reset instructions will be sent.',
+    });
+
+    expect(responseBody?.message).toContain('password reset instructions');
+    expect(posthogMock.trackApiRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        api_name: 'Forgot Password',
+        endpoint: '/api/auth/forgot-password',
+        method: 'POST',
+      })
+    );
+    expect(JSON.stringify(posthogMock.trackApiRequest.mock.calls)).not.toContain('rider@example.com');
+  });
+
+  it('should call POST /api/auth/reset-password/{token} with newPassword and never log token or password', () => {
+    let responseBody: any = null;
+
+    service.resetPassword('abcdef1234567890', 'NewSecurePassword123!').subscribe((res) => {
+      responseBody = res;
+    });
+
+    const req = httpMock.expectOne((r) =>
+      r.url.endsWith('api/auth/reset-password/abcdef1234567890')
+    );
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ newPassword: 'NewSecurePassword123!' });
+
+    req.flush({ message: 'Password updated successfully' });
+
+    expect(responseBody).toEqual({ message: 'Password updated successfully' });
+    expect(posthogMock.trackApiRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        api_name: 'Reset Password',
+        endpoint: '/api/auth/reset-password/:token',
+        method: 'POST',
+      })
+    );
+
+    const allTelemetry = JSON.stringify([
+      ...posthogMock.trackApiRequest.mock.calls,
+      ...posthogMock.trackApiResponse.mock.calls,
+    ]);
+    expect(allTelemetry).not.toContain('abcdef1234567890');
+    expect(allTelemetry).not.toContain('NewSecurePassword123!');
+  });
+
+  it('should propagate resetPassword API errors without falling back to local auth', () => {
+    let errorCaught: any = null;
+
+    service.resetPassword('expired-token', 'NewSecurePassword123!').subscribe({
+      error: (err) => {
+        errorCaught = err;
+      },
+    });
+
+    const req = httpMock.expectOne((r) =>
+      r.url.endsWith('api/auth/reset-password/expired-token')
+    );
+    req.flush({ message: 'Invalid or expired token' }, { status: 400, statusText: 'Bad Request' });
+
+    expect(errorCaught?.status).toBe(400);
+    expect(errorCaught?.error?.message).toBe('Invalid or expired token');
+    expect(posthogMock.trackApiError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        api_name: 'Reset Password',
+        endpoint: '/api/auth/reset-password/:token',
+        status_code: 400,
+        fallback_triggered: false,
+      })
+    );
+  });
 });

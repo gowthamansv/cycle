@@ -12,8 +12,15 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = authService.token();
   let headers = req.headers;
 
-  // If token is present and request is directed to our API backend or relative path
-  if (token && !headers.has('Authorization')) {
+  const isPublicAuthEndpoint =
+    req.url.includes('/auth/login') ||
+    req.url.includes('/api/auth/login') ||
+    req.url.includes('/api/auth/forgot-password') ||
+    req.url.includes('/api/auth/reset-password') ||
+    req.url.includes('/api/auth/activate');
+
+  // If token is present and request is not a public auth endpoint
+  if (token && !isPublicAuthEndpoint && !headers.has('Authorization')) {
     let cleanToken = token;
     try {
       cleanToken = token.startsWith('"') ? JSON.parse(token) : token;
@@ -30,16 +37,16 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((error: HttpErrorResponse) => {
       if (error.status === 401) {
         // Detect 401 Unauthorized
-        // Identify auth endpoints and login page routes to avoid intercepting legitimate login failures
-        const isAuthEndpoint =
-          req.url.includes('/auth/login') ||
-          req.url.includes('/api/auth/login');
+        // Identify auth endpoints and public auth routes to avoid intercepting legitimate auth failures
+        const isAuthEndpoint = isPublicAuthEndpoint;
 
         const currentRoute = router.url || '';
         const isLoginRoute =
           currentRoute.includes('/admin/login') ||
           currentRoute.includes('/login') ||
-          currentRoute.includes('/auth/login');
+          currentRoute.includes('/auth/login') ||
+          currentRoute.includes('/forgot-password') ||
+          currentRoute.includes('/resetpassword');
 
         // Only trigger session expiration if this is an authenticated call (or user was logged in)
         // and is not a login attempt

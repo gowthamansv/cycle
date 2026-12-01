@@ -436,3 +436,22 @@ export interface BookDemoResponse {
   message: string;
   whatsAppUrl?: string | null;
 }
+
+// ==========================================
+// 7. AUTHENTICATION & PASSWORD RECOVERY MODELS (/api/auth/*)
+// ==========================================
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+}
+
+export interface ResetPasswordRequest {
+  newPassword: string;
+}
+
+export interface ResetPasswordResponse {
+  message: string;
+}

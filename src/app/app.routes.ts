@@ -65,6 +65,21 @@ export const routes: Routes = [
     component: Login,
     title: 'Customer Login | Cycle Service Center'
   },
+  {
+    path: 'forgot-password',
+    loadComponent: () => import('./pages/auth/forgot-password.component').then((m) => m.ForgotPasswordComponent),
+    title: 'Forgot Password | Freewheel Factory'
+  },
+  {
+    path: 'resetpassword',
+    loadComponent: () => import('./pages/auth/reset-password.component').then((m) => m.ResetPasswordComponent),
+    title: 'Reset Password | Freewheel Factory'
+  },
+  {
+    path: 'resetpassword/:token',
+    loadComponent: () => import('./pages/auth/reset-password.component').then((m) => m.ResetPasswordComponent),
+    title: 'Reset Password | Freewheel Factory'
+  },
   { path: 'auth/login', component: AdminLoginComponent },
   { path: 'auth/access', component: Access, title: 'Access Denied' },
   { path: 'auth/error', component: Error, title: 'System Error' },
