@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.freewheelfactory.app',
-  appName: 'admin-cy',
+  appId: 'com.freewheeldashboard.app',
+  appName: 'Cycle Maintenance',
   webDir: 'dist/admin-cy/browser'
 };
 
