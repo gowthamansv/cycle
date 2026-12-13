@@ -13,9 +13,15 @@ export const adminGuard: CanActivateFn = (
     return true;
   }
 
-  // If user is authenticated but not an admin, or completely unauthenticated
+  // If user is authenticated as standard user, redirect them to their allowed default view
+  if (authService.isAuthenticated()) {
+    return router.createUrlTree(['/services']);
+  }
+
+  // If completely unauthenticated
   const targetUrl = state.url;
   return router.createUrlTree(['/admin/login'], {
     queryParams: targetUrl && targetUrl !== '/' ? { returnUrl: targetUrl } : undefined,
   });
 };
+

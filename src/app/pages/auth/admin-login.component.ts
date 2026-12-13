@@ -307,14 +307,18 @@ export class AdminLoginComponent implements OnInit {
   ngOnInit(): void {
     this.initForm();
 
-    // If user is already authenticated as admin, redirect to dashboard
-    if (this.authService.isAdmin()) {
-      this.router.navigate(['/dashboard']);
+    // If user is already authenticated, redirect appropriately
+    if (this.authService.isAuthenticated()) {
+      if (this.authService.isAdmin()) {
+        this.router.navigate(['/dashboard']);
+      } else {
+        this.router.navigate(['/services']);
+      }
       return;
     }
 
     // Capture return URL if passed from guard
-    this.returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/dashboard';
+    this.returnUrl = this.route.snapshot.queryParams['returnUrl'] || '';
   }
 
   private initForm(): void {
@@ -345,9 +349,11 @@ export class AdminLoginComponent implements OnInit {
       next: (response) => {
         this.isLoading = false;
         if (response.user.role === 'admin') {
-          this.router.navigateByUrl(this.returnUrl);
+          const target = this.returnUrl || '/dashboard';
+          this.router.navigateByUrl(target);
         } else {
-          this.errorMessage = "You don't have permission to access the admin portal.";
+          const target = this.returnUrl && !this.returnUrl.includes('dashboard') ? this.returnUrl : '/services';
+          this.router.navigateByUrl(target);
         }
       },
       error: (err) => {
