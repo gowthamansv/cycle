@@ -17,7 +17,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     req.url.includes('/api/auth/login') ||
     req.url.includes('/api/auth/forgot-password') ||
     req.url.includes('/api/auth/reset-password') ||
-    req.url.includes('/api/auth/activate');
+    req.url.includes('/api/auth/activate') ||
+    req.url.includes('/api/auth/resend-activation');
 
   // If token is present and request is not a public auth endpoint
   if (token && !isPublicAuthEndpoint && !headers.has('Authorization')) {
@@ -46,7 +47,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
           currentRoute.includes('/login') ||
           currentRoute.includes('/auth/login') ||
           currentRoute.includes('/forgot-password') ||
-          currentRoute.includes('/resetpassword');
+          currentRoute.includes('/resetpassword') ||
+          currentRoute.includes('/activate');
 
         // Only trigger session expiration if this is an authenticated call (or user was logged in)
         // and is not a login attempt

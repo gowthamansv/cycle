@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 import { AppConfigService } from '../app.config.service';
 import {
+  AdminResendActivationResponse,
   CreateUserRequest,
   CreateUserResponse,
   UpdateUserRequest,
@@ -69,5 +70,13 @@ export class UserService {
         this.users.update((current) => current.filter((u) => u.id !== id));
       })
     );
+  }
+
+  /**
+   * POST /api/users/{id}/resend-activation
+   * Admin-only resend activation email for a pending account.
+   */
+  resendActivation(id: string): Observable<AdminResendActivationResponse> {
+    return this.http.post<AdminResendActivationResponse>(`${this.baseUrl}api/users/${id}/resend-activation`, {});
   }
 }

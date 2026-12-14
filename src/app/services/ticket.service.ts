@@ -8,8 +8,23 @@ import {
   CreateTicketResponse,
   UpdateTicketRequest,
   UpdateTicketResponse,
-  AssignedTicketResponseDto
+  AssignedTicketResponseDto,
+  CompleteTicketRequest,
+  CompleteTicketResponse,
+  CancelTicketRequest,
+  CancelTicketResponse
 } from '../models/api.models';
+
+export const ALLOWED_TICKET_TRANSITIONS: Record<string, readonly string[]> = {
+  New: ['Assigned'],
+  Assigned: ['In Progress'],
+  'In Progress': ['On Hold', 'Quality Check'],
+  'On Hold': ['In Progress'],
+  'Quality Check': ['In Progress', 'Ready for Collection'],
+  'Ready for Collection': ['Quality Check'],
+  Completed: [],
+  Cancelled: [],
+};
 
 @Injectable({
   providedIn: 'root'
@@ -98,6 +113,55 @@ export class TicketService {
                   udF8: updated.udF8,
                   udF9: updated.udF9,
                   udF10: updated.udF10
+                }
+              : t
+          )
+        );
+      })
+    );
+  }
+
+  /**
+   * POST /api/tickets/{ticketId}/complete
+   */
+  completeTicket(ticketId: string, req: CompleteTicketRequest): Observable<CompleteTicketResponse> {
+    return this.http.post<CompleteTicketResponse>(`${this.baseUrl}api/tickets/${ticketId}/complete`, req).pipe(
+      tap((res) => {
+        this.tickets.update((list) =>
+          list.map((t) =>
+            t.id === ticketId
+              ? {
+                  ...t,
+                  statusId: res.statusId,
+                  status: res.status,
+                  finalAmount: res.finalAmount,
+                  completedAt: res.completedAt,
+                  completedBy: res.completedBy,
+                  isLocked: res.isLocked,
+                }
+              : t
+          )
+        );
+      })
+    );
+  }
+
+  /**
+   * POST /api/tickets/{ticketId}/cancel (Admin only)
+   */
+  cancelTicket(ticketId: string, cancellationReason: string): Observable<CancelTicketResponse> {
+    const body: CancelTicketRequest = { cancellationReason };
+    return this.http.post<CancelTicketResponse>(`${this.baseUrl}api/tickets/${ticketId}/cancel`, body).pipe(
+      tap((res) => {
+        this.tickets.update((list) =>
+          list.map((t) =>
+            t.id === ticketId
+              ? {
+                  ...t,
+                  statusId: res.statusId,
+                  status: res.status,
+                  cancelledAt: res.cancelledAt,
+                  cancellationReason: res.cancellationReason,
                 }
               : t
           )

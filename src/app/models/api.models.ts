@@ -62,6 +62,17 @@ export interface TicketResponseDto {
   description?: string | null;
   createdAt: string; // ISO date-time
   updatedAt?: string | null; // ISO date-time
+  brand?: string | null;
+  isLocked?: boolean;
+  finalAmount?: number | null;
+  completedAt?: string | null;
+  completedBy?: string | null;
+  diagnosis?: string | null;
+  workPerformed?: string | null;
+  completionNotes?: string | null;
+  cancelledAt?: string | null;
+  cancellationReason?: string | null;
+  serviceCenterId?: string | null;
   // UDF 1-10 (User Defined Fields for Bicycle Service Details)
   udF1?: string | null; // Bicycle Condition at Intake (Good, Fair, Poor, Severely Damaged)
   udF2?: string | null; // Visible Damage / Existing Defects
@@ -454,4 +465,178 @@ export interface ResetPasswordRequest {
 
 export interface ResetPasswordResponse {
   message: string;
+}
+
+export interface ActivateAccountRequest {
+  token: string;
+  newPassword: string;
+}
+
+export interface ActivateAccountResponse {
+  message: string;
+}
+
+export interface ResendActivationRequest {
+  email: string;
+}
+
+export interface ResendActivationResponse {
+  message: string;
+}
+
+export interface AdminResendActivationResponse {
+  userId: string;
+  activationEmailSent: boolean;
+  message: string;
+}
+
+// ==========================================
+// 8. CANONICAL PHASE 03.3-03.7 MODELS
+// ==========================================
+export interface PagedResult<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface CustomerResponse {
+  id: string;
+  name: string;
+  phoneNumber: string;
+  email?: string | null;
+  address?: string | null;
+  preferredContactChannel?: string | null;
+  notes?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export interface UpdateCustomerRequest {
+  name: string;
+  phoneNumber: string;
+  email?: string | null;
+  address?: string | null;
+  preferredContactChannel?: string | null;
+  notes?: string | null;
+}
+
+export interface UpdateCycleRequest {
+  brand: string;
+  model: string;
+  serialNumber: string;
+  bicycleType?: string | null;
+  colour?: string | null;
+  purchaseDate?: string | null;
+  notes?: string | null;
+}
+
+export interface UpdateCycleResponse {
+  id: string;
+  customerId: string;
+  brand: string;
+  model: string;
+  serialNumber: string;
+  bicycleType?: string | null;
+  colour?: string | null;
+  purchaseDate?: string | null;
+  notes?: string | null;
+  qrToken?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export interface CompleteTicketRequest {
+  finalAmount: number;
+  diagnosis?: string | null;
+  workPerformed?: string | null;
+  completionNotes?: string | null;
+}
+
+export interface CompleteTicketResponse {
+  ticketId: string;
+  statusId: string;
+  status: string;
+  finalAmount: number;
+  completedAt: string;
+  completedBy: string;
+  isLocked: boolean;
+  serviceHistoryId: string;
+}
+
+export interface CancelTicketRequest {
+  cancellationReason: string;
+}
+
+export interface CancelTicketResponse {
+  id: string;
+  statusId: string;
+  status: string;
+  cancelledAt: string;
+  cancellationReason: string;
+}
+
+export interface ServiceHistoryItemDto {
+  id: string;
+  ticketId: string;
+  cycleId: string;
+  customerId: string;
+  technicianId?: string | null;
+  completedBy: string;
+  statusId: string;
+  status: string;
+  finalAmount: number;
+  serviceDescription: string;
+  diagnosis?: string | null;
+  workPerformed?: string | null;
+  completionNotes?: string | null;
+  serviceNotes?: string | null;
+  serviceDate: string;
+  nextServiceDate?: string | null;
+  customerName: string;
+  customerPhone?: string | null;
+  cycleBrand?: string | null;
+  cycleModel: string;
+  cycleSerialNumber?: string | null;
+  technicianName?: string | null;
+  completedByName: string;
+  createdAt: string;
+}
+
+export type PagedServiceHistoryResponse = PagedResult<ServiceHistoryItemDto>;
+
+export interface DashboardSummaryResponse {
+  role: string;
+  totalTickets: number;
+  newTickets: number;
+  assignedTickets: number;
+  inProgressTickets: number;
+  completedTickets: number;
+  cancelledTickets: number;
+  totalCustomers: number;
+  totalCycles: number;
+  pendingTickets: number;
+}
+
+export interface DashboardTicketDto {
+  id: string;
+  customerId: string;
+  cycleId: string;
+  customerName?: string | null;
+  cycleModel?: string | null;
+  serialNumber?: string | null;
+  companyName?: string | null;
+  statusId: string;
+  status?: string | null;
+  priorityId: string;
+  priority?: string | null;
+  assigneeId?: string | null;
+  assigneeName?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  description?: string | null;
+  createdAt: string;
+  updatedAt?: string | null;
 }

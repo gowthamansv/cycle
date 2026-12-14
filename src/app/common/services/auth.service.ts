@@ -12,8 +12,12 @@ import {
   PosthogService,
 } from '../../services/posthog.service';
 import {
+  ActivateAccountRequest,
+  ActivateAccountResponse,
   ForgotPasswordRequest,
   ForgotPasswordResponse,
+  ResendActivationRequest,
+  ResendActivationResponse,
   ResetPasswordRequest,
   ResetPasswordResponse,
 } from '../../models/api.models';
@@ -63,6 +67,8 @@ interface AuthTrackingContext {
 const AUTH_LOGIN_ENDPOINT = '/api/auth/login';
 const AUTH_FORGOT_PASSWORD_ENDPOINT = '/api/auth/forgot-password';
 const AUTH_RESET_PASSWORD_ENDPOINT = '/api/auth/reset-password/:token';
+const AUTH_ACTIVATE_ENDPOINT = '/api/auth/activate';
+const AUTH_RESEND_ACTIVATION_ENDPOINT = '/api/auth/resend-activation';
 const AUTH_RESPONSE_ALLOWLISTED_FIELDS = new Set(['roles', 'groups', 'facility', 'expiresAt']);
 const AUTH_ERROR_RESPONSE_ALLOWLISTED_FIELDS = new Set(['statusCode']);
 
@@ -84,7 +90,7 @@ export class AuthService {
   TraderKey = signal<string | null>(this.getStorageItem('TraderKey'));
   token = signal<string | null>(this.getStorageItem('Token') || this.getStorageItem('token'));
   tokenAp = signal<string | null>(this.getStorageItem('TokenAp'));
-  userRole = signal<string | null>(this.getStorageItem('user_role') || 'admin');
+  userRole = signal<string | null>(this.getStorageItem('user_role'));
   currentUser = signal<AuthUser | null>(this.loadStoredUser());
 
   isAuthenticated = computed(() => !!this.token());
@@ -395,6 +401,48 @@ export class AuthService {
         endpoint: AUTH_RESET_PASSWORD_ENDPOINT,
         component: 'ResetPasswordComponent',
         defaultMessage: 'Password updated successfully',
+      }
+    );
+  }
+
+  /**
+   * Activate a pending account using a one-time activation token.
+   */
+  activateAccount(token: string, newPassword: string): Observable<ActivateAccountResponse> {
+    const payload: ActivateAccountRequest = {
+      token: token.trim(),
+      newPassword,
+    };
+    const requestUrl = `${this.getAuthBaseUrl()}api/auth/activate`;
+
+    return this.executePublicAuthPost<ActivateAccountRequest, ActivateAccountResponse>(
+      requestUrl,
+      payload,
+      {
+        apiName: 'Activate Account',
+        endpoint: AUTH_ACTIVATE_ENDPOINT,
+        component: 'ActivateAccountComponent',
+        defaultMessage: 'Account activated successfully.',
+      }
+    );
+  }
+
+  /**
+   * Request a new activation link for a pending account (enumeration-safe generic response).
+   */
+  resendActivation(email: string): Observable<ResendActivationResponse> {
+    const payload: ResendActivationRequest = { email: email.trim() };
+    const requestUrl = `${this.getAuthBaseUrl()}api/auth/resend-activation`;
+
+    return this.executePublicAuthPost<ResendActivationRequest, ResendActivationResponse>(
+      requestUrl,
+      payload,
+      {
+        apiName: 'Resend Activation',
+        endpoint: AUTH_RESEND_ACTIVATION_ENDPOINT,
+        component: 'ActivateAccountComponent',
+        defaultMessage:
+          'If an eligible pending account exists for that email, a new activation link has been sent.',
       }
     );
   }

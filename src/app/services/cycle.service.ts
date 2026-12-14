@@ -6,7 +6,9 @@ import {
   Cycle,
   CreateCycleRequest,
   CreateCycleResponse,
-  CycleServiceInfoResponse
+  CycleServiceInfoResponse,
+  UpdateCycleRequest,
+  UpdateCycleResponse
 } from '../models/api.models';
 
 @Injectable({
@@ -53,5 +55,26 @@ export class CycleService {
    */
   getCycleServiceInfo(cycleId: string): Observable<CycleServiceInfoResponse> {
     return this.http.get<CycleServiceInfoResponse>(`${this.baseUrl}api/cycles/${cycleId}/service-info`);
+  }
+
+  /**
+   * GET /api/cycles/{id}
+   */
+  getCycleById(id: string): Observable<Cycle> {
+    return this.http.get<Cycle>(`${this.baseUrl}api/cycles/${id}`);
+  }
+
+  /**
+   * PUT /api/cycles/{id}
+   */
+  updateCycle(id: string, req: UpdateCycleRequest): Observable<UpdateCycleResponse> {
+    return this.http.put<UpdateCycleResponse>(`${this.baseUrl}api/cycles/${id}`, req);
+  }
+
+  /**
+   * DELETE /api/cycles/{id} (Admin only, soft-deactivation)
+   */
+  deleteCycle(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}api/cycles/${id}`);
   }
 }

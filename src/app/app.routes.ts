@@ -3,42 +3,17 @@ import { AppLayout } from './layout/component/app.layout';
 import { ServiceDashboardComponent } from './pages/service-dashboard/service-dashboard.component';
 import { ServicesListComponent } from './pages/services-mgmt/services-list.component';
 import { ServiceFormComponent } from './pages/services-mgmt/service-form.component';
-import { AppointmentsListComponent } from './pages/appointments/appointments-list.component';
-import { AppointmentFormComponent } from './pages/appointments/appointment-form.component';
-import { ServiceJobsListComponent } from './pages/service-jobs/service-jobs-list.component';
 import { CustomersListComponent } from './pages/customers/customers-list.component';
 import { CustomerDetailComponent } from './pages/customers/customer-detail.component';
 import { BicyclesListComponent } from './pages/bicycles/bicycles-list.component';
 import { BicycleDetailComponent } from './pages/bicycles/bicycle-detail.component';
 import { TechniciansListComponent } from './pages/technicians/technicians-list.component';
 import { TechnicianDetailComponent } from './pages/technicians/technician-detail.component';
-import { InventoryListComponent } from './pages/inventory/inventory-list.component';
-import { PaymentsListComponent } from './pages/payments/payments-list.component';
-import { ReportsDashboardComponent } from './pages/reports/reports-dashboard.component';
-import { WorkshopSettingsComponent } from './pages/settings/workshop-settings.component';
-
 import { Landing } from './pages/landing/landing';
 import { AdminLoginComponent } from './pages/auth/admin-login.component';
 import { NotFoundComponent } from './pages/notfound/notfound';
 import { adminGuard } from './common/guards/admin.guard';
 import { authGuard } from './common/guards/auth.guard';
-
-// Existing UI Kit Demos for reference
-import { MenuDemo } from './pages/uikit/menudemo';
-import { TreeDemo } from './pages/uikit/treedemo';
-import { OverlayDemo } from './pages/uikit/overlaydemo';
-import { TableDemo } from './pages/uikit/tabledemo';
-import { TimelineDemo } from './pages/uikit/timelinedemo';
-import { PanelsDemo } from './pages/uikit/panelsdemo';
-import { MiscDemo } from './pages/uikit/miscdemo';
-import { MessagesDemo } from './pages/uikit/messagesdemo';
-import { MediaDemo } from './pages/uikit/mediademo';
-import { ListDemo } from './pages/uikit/listdemo';
-import { InputDemo } from './pages/uikit/inputdemo';
-import { FormLayoutDemo } from './pages/uikit/formlayoutdemo';
-import { FileDemo } from './pages/uikit/filedemo';
-import { ButtonDemo } from './pages/uikit/buttondemo';
-import { ChartDemo } from './pages/uikit/chartdemo';
 import { Documentation } from './pages/documentation/documentation';
 import { Crud } from './pages/crud/crud';
 import { Empty } from './pages/empty/empty';
@@ -47,14 +22,11 @@ import { Access } from './pages/auth/access';
 import { Error } from './pages/auth/error';
 
 export const routes: Routes = [
-  // Dedicated Admin Authentication Route
   {
     path: 'admin/login',
     component: AdminLoginComponent,
     title: 'Admin Portal Login | Cycle Service Center'
   },
-
-  // Public Landing & Customer Entry Routes
   {
     path: 'landing',
     component: Landing,
@@ -79,6 +51,16 @@ export const routes: Routes = [
     path: 'resetpassword/:token',
     loadComponent: () => import('./pages/auth/reset-password.component').then((m) => m.ResetPasswordComponent),
     title: 'Reset Password | Freewheel Factory'
+  },
+  {
+    path: 'activate',
+    loadComponent: () => import('./pages/auth/activate-account.component').then((m) => m.ActivateAccountComponent),
+    title: 'Activate Account | Freewheel Factory'
+  },
+  {
+    path: 'activate/:token',
+    loadComponent: () => import('./pages/auth/activate-account.component').then((m) => m.ActivateAccountComponent),
+    title: 'Activate Account | Freewheel Factory'
   },
   { path: 'auth/login', component: AdminLoginComponent },
   { path: 'auth/access', component: Access, title: 'Access Denied' },
