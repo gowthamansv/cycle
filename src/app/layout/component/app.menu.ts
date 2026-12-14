@@ -37,6 +37,11 @@ export class AppMenu implements OnInit {
             label: 'Services',
             icon: 'pi pi-fw pi-wrench',
             routerLink: ['/services']
+          },
+          {
+            label: 'Service History',
+            icon: 'pi pi-fw pi-history',
+            routerLink: ['/service-history']
           }
         ]
       },

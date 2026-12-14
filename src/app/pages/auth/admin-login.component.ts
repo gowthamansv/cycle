@@ -1,4 +1,4 @@
-import { Component, inject, NgZone, OnDestroy, OnInit, PLATFORM_ID } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, NgZone, OnDestroy, OnInit, PLATFORM_ID } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -335,6 +335,7 @@ export class AdminLoginComponent implements OnInit, OnDestroy {
   private posthogService = inject(PosthogService);
   private ngZone = inject(NgZone);
   private platformId = inject(PLATFORM_ID);
+  private cdr = inject(ChangeDetectorRef);
 
   loginForm!: FormGroup;
   isLoading = false;
@@ -654,6 +655,7 @@ export class AdminLoginComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (response) => {
           this.isLoading = false;
+          this.cdr.markForCheck();
           const isAdmiinTeam = response.user.groups?.some(
             (x: any) => x.name === 'Admin Team'
           );
@@ -678,6 +680,7 @@ export class AdminLoginComponent implements OnInit, OnDestroy {
           } else {
             this.errorMessage = 'Unable to sign in right now. Please try again.';
           }
+          this.cdr.markForCheck();
         }
       });
   }

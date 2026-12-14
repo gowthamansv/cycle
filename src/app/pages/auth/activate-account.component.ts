@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -58,7 +58,7 @@ const REDIRECT_DELAY_MS = 2000;
             </p>
           </div>
 
-          <div *ngIf="!hasValidToken && !successMessage" class="mb-5 animate-fade-in" role="alert" aria-live="assertive">
+          <div *ngIf="!hasValidToken() && !successMessage()" class="mb-5 animate-fade-in" role="alert" aria-live="assertive">
             <div class="glass-error-banner p-3.5 rounded-xl flex items-start gap-2.5 text-xs">
               <i class="pi pi-exclamation-triangle text-sm shrink-0 mt-0.5 text-red-400" aria-hidden="true"></i>
               <div class="text-red-200 leading-relaxed">
@@ -70,23 +70,23 @@ const REDIRECT_DELAY_MS = 2000;
             </div>
           </div>
 
-          <div *ngIf="successMessage" class="mb-5 animate-fade-in" role="status" aria-live="polite">
+          <div *ngIf="successMessage()" class="mb-5 animate-fade-in" role="status" aria-live="polite">
             <div class="glass-success-banner p-3 rounded-xl flex items-start gap-2.5 text-xs">
               <i class="pi pi-check-circle text-sm shrink-0 mt-0.5 text-emerald-400" aria-hidden="true"></i>
               <div class="font-medium text-emerald-200 leading-relaxed">
-                {{ successMessage }} Redirecting to login...
+                {{ successMessage() }} Redirecting to login...
               </div>
             </div>
           </div>
 
-          <div *ngIf="errorMessage" class="mb-5 animate-fade-in" role="alert" aria-live="assertive">
+          <div *ngIf="errorMessage()" class="mb-5 animate-fade-in" role="alert" aria-live="assertive">
             <div class="glass-error-banner p-3 rounded-xl flex items-start gap-2.5 text-xs">
               <i class="pi pi-exclamation-circle text-sm shrink-0 mt-0.5 text-red-400" aria-hidden="true"></i>
-              <span class="font-medium text-red-200 leading-relaxed">{{ errorMessage }}</span>
+              <span class="font-medium text-red-200 leading-relaxed">{{ errorMessage() }}</span>
             </div>
           </div>
 
-          <form *ngIf="hasValidToken && !successMessage" [formGroup]="activateForm" (ngSubmit)="onSubmit()" novalidate>
+          <form *ngIf="hasValidToken() && !successMessage()" [formGroup]="activateForm" (ngSubmit)="onSubmit()" novalidate>
             <div class="mb-4">
               <label for="newPassword" class="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-2">
                 New Password
@@ -99,7 +99,6 @@ const REDIRECT_DELAY_MS = 2000;
                 placeholder="At least 8 characters"
                 styleClass="w-full"
                 inputStyleClass="w-full"
-                [disabled]="isSubmitting"
               />
             </div>
 
@@ -115,7 +114,6 @@ const REDIRECT_DELAY_MS = 2000;
                 placeholder="Repeat your password"
                 styleClass="w-full"
                 inputStyleClass="w-full"
-                [disabled]="isSubmitting"
               />
             </div>
 
@@ -123,8 +121,8 @@ const REDIRECT_DELAY_MS = 2000;
               pButton
               type="submit"
               label="Activate Account"
-              [loading]="isSubmitting"
-              [disabled]="activateForm.invalid || isSubmitting"
+              [loading]="isSubmitting()"
+              [disabled]="activateForm.invalid || isSubmitting()"
               class="w-full py-3 font-semibold text-sm rounded-xl bg-[#fc5d00] border-[#fc5d00] text-white hover:bg-[#e55400]"
             ></button>
           </form>
@@ -134,8 +132,8 @@ const REDIRECT_DELAY_MS = 2000;
             <p class="text-xs text-neutral-400 mb-3">
               Need a new activation link? Enter your account email:
             </p>
-            <div *ngIf="resendMessage" class="mb-3 p-2.5 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-xs text-emerald-200" role="status">
-              {{ resendMessage }}
+            <div *ngIf="resendMessage()" class="mb-3 p-2.5 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-xs text-emerald-200" role="status">
+              {{ resendMessage() }}
             </div>
             <form [formGroup]="resendForm" (ngSubmit)="onResend()" class="flex gap-2" novalidate>
               <input
@@ -144,14 +142,13 @@ const REDIRECT_DELAY_MS = 2000;
                 formControlName="email"
                 placeholder="you@example.com"
                 class="flex-1 text-xs"
-                [disabled]="isResending"
               />
               <button
                 pButton
                 type="submit"
                 label="Resend"
-                [loading]="isResending"
-                [disabled]="resendForm.invalid || isResending"
+                [loading]="isResending()"
+                [disabled]="resendForm.invalid || isResending()"
                 class="text-xs px-3 py-2"
               ></button>
             </form>
@@ -178,12 +175,12 @@ export class ActivateAccountComponent implements OnInit, OnDestroy {
   private redirectTimer: ReturnType<typeof setTimeout> | null = null;
   private subs = new Subscription();
 
-  hasValidToken = false;
-  isSubmitting = false;
-  isResending = false;
-  successMessage = '';
-  errorMessage = '';
-  resendMessage = '';
+  hasValidToken = signal(false);
+  isSubmitting = signal(false);
+  isResending = signal(false);
+  successMessage = signal('');
+  errorMessage = signal('');
+  resendMessage = signal('');
 
   activateForm: FormGroup = this.fb.group(
     {
@@ -201,7 +198,7 @@ export class ActivateAccountComponent implements OnInit, OnDestroy {
     const queryToken = this.route.snapshot.queryParamMap.get('token')?.trim() || '';
     const paramToken = this.route.snapshot.paramMap.get('token')?.trim() || '';
     this.token = queryToken || paramToken;
-    this.hasValidToken = this.token.length > 0;
+    this.hasValidToken.set(this.token.length > 0);
   }
 
   ngOnDestroy(): void {
@@ -212,31 +209,33 @@ export class ActivateAccountComponent implements OnInit, OnDestroy {
   }
 
   onSubmit(): void {
-    if (!this.hasValidToken || this.activateForm.invalid || this.isSubmitting) {
+    if (!this.hasValidToken() || this.activateForm.invalid || this.isSubmitting()) {
       this.activateForm.markAllAsTouched();
       return;
     }
 
-    this.isSubmitting = true;
-    this.errorMessage = '';
+    this.isSubmitting.set(true);
+    this.errorMessage.set('');
     const newPassword = String(this.activateForm.value.newPassword || '');
 
     this.subs.add(
       this.authService.activateAccount(this.token, newPassword).subscribe({
         next: (res) => {
-          this.isSubmitting = false;
-          this.successMessage = res?.message || 'Account activated successfully.';
+          this.isSubmitting.set(false);
+          this.successMessage.set(res?.message || 'Account activated successfully.');
           this.activateForm.reset();
-          this.notificationService.showSuccess('Account Activated', this.successMessage);
+          this.notificationService.showSuccess('Account Activated', this.successMessage());
           this.redirectTimer = setTimeout(() => {
             this.router.navigate(['/admin/login']);
           }, REDIRECT_DELAY_MS);
         },
         error: (err) => {
-          this.isSubmitting = false;
-          this.errorMessage = extractSafeAuthErrorMessage(
-            err,
-            'Unable to activate account. The activation link may be invalid or expired.'
+          this.isSubmitting.set(false);
+          this.errorMessage.set(
+            extractSafeAuthErrorMessage(
+              err,
+              'Unable to activate account. The activation link may be invalid or expired.'
+            )
           );
         },
       })
@@ -244,29 +243,32 @@ export class ActivateAccountComponent implements OnInit, OnDestroy {
   }
 
   onResend(): void {
-    if (this.resendForm.invalid || this.isResending) {
+    if (this.resendForm.invalid || this.isResending()) {
       this.resendForm.markAllAsTouched();
       return;
     }
 
-    this.isResending = true;
-    this.resendMessage = '';
-    this.errorMessage = '';
+    this.isResending.set(true);
+    this.resendMessage.set('');
+    this.errorMessage.set('');
     const email = String(this.resendForm.value.email || '').trim();
 
     this.subs.add(
       this.authService.resendActivation(email).subscribe({
         next: (res) => {
-          this.isResending = false;
-          this.resendMessage =
+          this.isResending.set(false);
+          this.resendMessage.set(
             res?.message ||
-            'If an eligible pending account exists for that email, a new activation link has been sent.';
+              'If an eligible pending account exists for that email, a new activation link has been sent.'
+          );
         },
         error: (err) => {
-          this.isResending = false;
-          this.errorMessage = extractSafeAuthErrorMessage(
-            err,
-            'Unable to process activation resend right now. Please try again later.'
+          this.isResending.set(false);
+          this.errorMessage.set(
+            extractSafeAuthErrorMessage(
+              err,
+              'Unable to process activation resend right now. Please try again later.'
+            )
           );
         },
       })

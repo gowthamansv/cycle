@@ -248,7 +248,7 @@ export class AuthService {
 
     if (authBaseUrl) {
       const apiStartMs = this.nowMs();
-      const requestUrl = authBaseUrl + `api/auth/login`;
+      const requestUrl = `${this.getAuthBaseUrl()}api/auth/login`;
 
       this.posthogService.trackApiRequest({
         interaction_id: interactionId,
@@ -316,7 +316,7 @@ export class AuthService {
             httpErr?.statusText;
 
           trackingCtx.statusCode = statusCode;
-          trackingCtx.fallbackUsed = true;
+          trackingCtx.fallbackUsed = false;
 
           this.posthogService.trackApiError({
             interaction_id: interactionId,
@@ -334,21 +334,13 @@ export class AuthService {
               errorBody,
               AUTH_ERROR_RESPONSE_ALLOWLISTED_FIELDS
             ),
-            fallback_triggered: true,
+            fallback_triggered: false,
             is_timeout: errorCategory === 'timeout',
             duration_ms: apiDurationMs,
           });
 
-          // Fallback to local credential validation if API is unavailable/offline
-          return this.authenticateLocal(trimmedInput, password, remember).pipe(
-            tap(({ token, user }) =>
-              this.handleAuthSuccess(token, user, remember, 'local_credentials', trackingCtx)
-            )
-          );
-        }),
-        catchError((err) => {
-          this.trackLoginFailed(err, 'local_credentials', trackingCtx);
-          return throwError(() => err);
+          this.trackLoginFailed(httpErr, 'api_credentials', trackingCtx);
+          return throwError(() => httpErr);
         })
       );
     }

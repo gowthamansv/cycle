@@ -149,14 +149,14 @@ describe('Phase 04 Angular Backend Contract Integration', () => {
     const comp = fixture.componentInstance;
     fixture.detectChanges();
 
-    expect(comp.hasValidToken).toBe(true);
+    expect(comp.hasValidToken()).toBe(true);
     comp.activateForm.setValue({ newPassword: 'ValidPass123!', confirmPassword: 'ValidPass123!' });
     comp.onSubmit();
 
     const req = httpMock.expectOne('http://localhost:5277/api/auth/activate');
     expect(req.request.body).toEqual({ token: 'raw-token-abc', newPassword: 'ValidPass123!' });
     req.flush({ message: 'Account activated successfully.' });
-    expect(comp.successMessage).toBe('Account activated successfully.');
+    expect(comp.successMessage()).toBe('Account activated successfully.');
     fixture.destroy();
   });
 

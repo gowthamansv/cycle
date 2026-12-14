@@ -135,9 +135,15 @@ describe('AuthService & PostHog Auth Analytics', () => {
       })
     );
 
-    // Remote login API fails; falls back to local auth
     const req = httpMock.expectOne((r) => r.url.includes('api/auth/login'));
-    req.error(new ProgressEvent('Network error'));
+    req.flush({
+      id: 'adm-guid-1',
+      accessToken: 'csc_jwt_token_adm1',
+      email: 'admin@cycleservice.com',
+      firstName: 'Admin',
+      roles: [{ name: 'Admin' }],
+      groups: [],
+    });
 
     expect(result).toBeTruthy();
     expect(result.token).toContain('csc_jwt_token_');
@@ -146,11 +152,11 @@ describe('AuthService & PostHog Auth Analytics', () => {
     expect(service.isAdmin()).toBe(true);
 
     expect(posthogMock.identifyUser).toHaveBeenCalledWith(
-      expect.stringMatching(/^usr_[0-9a-f]+$/),
+      'adm-guid-1',
       expect.objectContaining({
         user_role: 'Admin',
         is_authenticated: true,
-        auth_method: 'local_credentials',
+        auth_method: 'api_credentials',
       }),
       true
     );
@@ -176,7 +182,14 @@ describe('AuthService & PostHog Auth Analytics', () => {
     });
 
     const req = httpMock.expectOne((r) => r.url.includes('api/auth/login'));
-    req.error(new ProgressEvent('Network error'));
+    req.flush({
+      id: 'cust-guid-1',
+      accessToken: 'csc_jwt_token_cust1',
+      email: 'user@cycleservice.com',
+      firstName: 'Rider',
+      roles: [{ name: 'Customer' }],
+      groups: [],
+    });
 
     expect(result).toBeTruthy();
     expect(result.token).toContain('csc_jwt_token_');
@@ -186,7 +199,7 @@ describe('AuthService & PostHog Auth Analytics', () => {
     expect(service.getAnalyticsRole()).toBe('Customer');
 
     expect(posthogMock.identifyUser).toHaveBeenCalledWith(
-      expect.stringMatching(/^usr_[0-9a-f]+$/),
+      'cust-guid-1',
       expect.objectContaining({
         user_role: 'Customer',
         is_authenticated: true,
@@ -241,10 +254,10 @@ describe('AuthService & PostHog Auth Analytics', () => {
     });
 
     const req = httpMock.expectOne((r) => r.url.includes('api/auth/login'));
-    req.error(new ProgressEvent('Network error'));
+    req.flush({ message: 'Invalid credentials' }, { status: 401, statusText: 'Unauthorized' });
 
     expect(errorResult).toBeTruthy();
-    expect(errorResult.message).toBe('INVALID_CREDENTIALS');
+    expect(service.isAuthenticated()).toBe(false);
 
     const failedCall = posthogMock.capture.mock.calls.find(
       ([eventName]) => eventName === 'login_failed'
@@ -252,7 +265,6 @@ describe('AuthService & PostHog Auth Analytics', () => {
     expect(failedCall).toBeTruthy();
     expect(failedCall?.[1]).toEqual(
       expect.objectContaining({
-        failure_reason: 'invalid_credentials',
         user_role: 'Anonymous',
         is_authenticated: false,
       })
@@ -426,7 +438,7 @@ describe('AuthService & PostHog Auth Analytics', () => {
         status_code: 401,
         success: false,
         error_category: 'authentication_failed',
-        fallback_triggered: true,
+        fallback_triggered: false,
         duration_ms: expect.any(Number),
       })
     );

@@ -203,6 +203,18 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
                   ></p-button>
 
                   <p-button
+                    *ngIf="!user.isActive"
+                    icon="pi pi-envelope"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="warn"
+                    size="small"
+                    pTooltip="Resend Activation Email"
+                    [disabled]="isSubmitting || isDeleting"
+                    (click)="resendActivationEmail(user)"
+                  ></p-button>
+
+                  <p-button
                     icon="pi pi-pencil"
                     [rounded]="true"
                     [text]="true"
@@ -718,6 +730,25 @@ export class TechniciansListComponent implements OnInit {
   openDeleteUserDialog(user: UserResponse): void {
     this.technicianToDelete = user;
     this.deleteUserDialogVisible = true;
+  }
+
+  resendActivationEmail(user: UserResponse): void {
+    if (this.isSubmitting || this.isDeleting) return;
+    this.isSubmitting = true;
+    this.userService.resendActivation(user.id).subscribe({
+      next: (res) => {
+        this.isSubmitting = false;
+        if (res.activationEmailSent) {
+          this.notificationService.showSuccess('Activation Email Sent', res.message || 'Activation email resent.');
+        } else {
+          this.notificationService.showError('Delivery Warning', res.message || 'Token issued, but email delivery failed.');
+        }
+      },
+      error: (err) => {
+        this.isSubmitting = false;
+        this.notificationService.handleApiError('resend activation email', err);
+      }
+    });
   }
 
   get technicianToDeleteName(): string {

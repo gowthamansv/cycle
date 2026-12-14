@@ -90,6 +90,11 @@ export const routes: Routes = [
 
       // Service Jobs (Redirected to unified Services Management)
       { path: 'service-jobs', redirectTo: 'services', pathMatch: 'full' },
+      {
+        path: 'service-history',
+        loadComponent: () => import('./pages/service-history/service-history-list.component').then((m) => m.ServiceHistoryListComponent),
+        title: 'Service History | Cycle Service Center'
+      },
 
       // Customers (Accessible to both - User sees direct create interface)
       { path: 'customers', component: CustomersListComponent, title: 'Customers | Cycle Service Center' },

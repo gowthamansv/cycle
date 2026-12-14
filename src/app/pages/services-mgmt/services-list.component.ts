@@ -379,8 +379,33 @@ import { Bicycle } from '../../models/cycle-management.models';
                     (click)="openViewDialog(ticket)"
                   ></p-button>
 
+                  <!-- Complete Ticket (Ready for Collection only) -->
+                  <p-button
+                    *ngIf="canCompleteTicket(ticket)"
+                    icon="pi pi-check-circle"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="success"
+                    size="small"
+                    pTooltip="Complete & Lock Ticket"
+                    (click)="openCompleteDialog(ticket)"
+                  ></p-button>
+
+                  <!-- Cancel Ticket (Admin only, non-terminal) -->
+                  <p-button
+                    *ngIf="canCancelTicket(ticket)"
+                    icon="pi pi-times-circle"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    size="small"
+                    pTooltip="Cancel Ticket"
+                    (click)="openCancelDialog(ticket)"
+                  ></p-button>
+
                   <!-- Edit Ticket -->
                   <p-button
+                    *ngIf="!isTerminalTicket(ticket)"
                     icon="pi pi-pencil"
                     [rounded]="true"
                     [text]="true"
@@ -860,6 +885,78 @@ import { Bicycle } from '../../models/cycle-management.models';
         </div>
       </div>
     </p-dialog>
+
+    <!-- ========================================================= -->
+    <!-- 9. COMPLETE TICKET MODAL (POST /api/tickets/{id}/complete) -->
+    <!-- ========================================================= -->
+    <p-dialog
+      [(visible)]="completeDialogVisible"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      header="Complete & Lock Service Ticket"
+      [style]="{ width: '520px' }"
+    >
+      <div class="flex flex-col gap-4 py-2">
+        <div class="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
+          Completing this ticket permanently locks it and creates an immutable Service History snapshot. This cannot be undone.
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Final Amount (INR) *</label>
+          <input
+            pInputText
+            type="number"
+            min="0"
+            max="9999999999.99"
+            step="0.01"
+            [(ngModel)]="completeFormModel.finalAmount"
+            class="w-full"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Diagnosis (Optional)</label>
+          <textarea pTextarea rows="2" [(ngModel)]="completeFormModel.diagnosis" class="w-full"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Work Performed (Optional)</label>
+          <textarea pTextarea rows="2" [(ngModel)]="completeFormModel.workPerformed" class="w-full"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Completion Notes (Optional)</label>
+          <textarea pTextarea rows="2" [(ngModel)]="completeFormModel.completionNotes" class="w-full"></textarea>
+        </div>
+      </div>
+      <ng-template pTemplate="footer">
+        <p-button label="Cancel" severity="secondary" [outlined]="true" [disabled]="isSubmitting" (click)="completeDialogVisible = false"></p-button>
+        <p-button label="Confirm Complete & Lock" icon="pi pi-lock" severity="success" [loading]="isSubmitting" (click)="submitCompleteTicket()"></p-button>
+      </ng-template>
+    </p-dialog>
+
+    <!-- ========================================================= -->
+    <!-- 10. CANCEL TICKET MODAL (POST /api/tickets/{id}/cancel)   -->
+    <!-- ========================================================= -->
+    <p-dialog
+      [(visible)]="cancelDialogVisible"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      header="Cancel Service Ticket"
+      [style]="{ width: '460px' }"
+    >
+      <div class="flex flex-col gap-3 py-2">
+        <div class="text-xs text-muted-color">
+          Cancelling a ticket is permanent and cannot be reopened.
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Cancellation Reason *</label>
+          <textarea pTextarea rows="3" maxlength="1000" [(ngModel)]="cancelReason" placeholder="Enter reason (max 1000 chars)..." class="w-full"></textarea>
+        </div>
+      </div>
+      <ng-template pTemplate="footer">
+        <p-button label="Back" severity="secondary" [outlined]="true" [disabled]="isSubmitting" (click)="cancelDialogVisible = false"></p-button>
+        <p-button label="Confirm Cancel" icon="pi pi-times" severity="danger" [loading]="isSubmitting" [disabled]="!cancelReason.trim()" (click)="submitCancelTicket()"></p-button>
+      </ng-template>
+    </p-dialog>
   `
 })
 export class ServicesListComponent implements OnInit {
@@ -907,7 +1004,19 @@ export class ServicesListComponent implements OnInit {
   // Dialog Controls
   editDialogVisible = false;
   viewDialogVisible = false;
+  completeDialogVisible = false;
+  cancelDialogVisible = false;
   isSubmitting = false;
+
+  selectedTicketForComplete: TicketResponseDto | null = null;
+  selectedTicketForCancel: TicketResponseDto | null = null;
+  completeFormModel = {
+    finalAmount: 0 as number | null,
+    diagnosis: '',
+    workPerformed: '',
+    completionNotes: '',
+  };
+  cancelReason = '';
 
   // QR Code state for View Details Modal
   viewQrDataUrl: string | null = null;
@@ -1045,7 +1154,7 @@ export class ServicesListComponent implements OnInit {
 
         if (lookups.users && lookups.users.length > 0) {
           this.assigneeOptions = lookups.users.map(u => ({
-            label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email})`,
+            label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email || 'Staff'})`,
             value: u.id
           }));
           this.technicianFilterOptions = [
@@ -1110,7 +1219,7 @@ export class ServicesListComponent implements OnInit {
         }
         if (lookups.users && lookups.users.length > 0) {
           this.assigneeOptions = lookups.users.map(u => ({
-            label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email})`,
+            label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email || 'Staff'})`,
             value: u.id
           }));
         }
@@ -1214,7 +1323,101 @@ export class ServicesListComponent implements OnInit {
       error: (err) => {
         this.isSubmitting = false;
         this.notificationService.handleApiError('update service ticket', err);
+        if (err?.status === 409) {
+          this.loadData();
+        }
       }
+    });
+  }
+
+  isTerminalTicket(ticket: TicketResponseDto): boolean {
+    return !!ticket.isLocked || ticket.status === 'Completed' || ticket.status === 'Cancelled';
+  }
+
+  canCompleteTicket(ticket: TicketResponseDto): boolean {
+    if (this.isTerminalTicket(ticket) || ticket.status !== 'Ready for Collection') {
+      return false;
+    }
+    if (this.authService.isAdmin()) {
+      return true;
+    }
+    const uid = this.authService.currentUser()?.id;
+    return !!uid && ticket.assigneeId === uid;
+  }
+
+  canCancelTicket(ticket: TicketResponseDto): boolean {
+    return this.authService.isAdmin() && !this.isTerminalTicket(ticket);
+  }
+
+  openCompleteDialog(ticket: TicketResponseDto): void {
+    this.selectedTicketForComplete = ticket;
+    this.completeFormModel = {
+      finalAmount: 0,
+      diagnosis: '',
+      workPerformed: '',
+      completionNotes: '',
+    };
+    this.completeDialogVisible = true;
+  }
+
+  submitCompleteTicket(): void {
+    if (!this.selectedTicketForComplete || this.isSubmitting) return;
+    const amount = Number(this.completeFormModel.finalAmount);
+    if (!Number.isFinite(amount) || amount < 0 || amount > 9999999999.99 || Math.round(amount * 100) !== amount * 100) {
+      this.notificationService.showError('Validation Error', 'Final amount must be between 0 and 9999999999.99 with at most 2 decimal places.');
+      return;
+    }
+    this.isSubmitting = true;
+    this.ticketService
+      .completeTicket(this.selectedTicketForComplete.id, {
+        finalAmount: amount,
+        diagnosis: this.completeFormModel.diagnosis.trim() || null,
+        workPerformed: this.completeFormModel.workPerformed.trim() || null,
+        completionNotes: this.completeFormModel.completionNotes.trim() || null,
+      })
+      .subscribe({
+        next: () => {
+          this.isSubmitting = false;
+          this.completeDialogVisible = false;
+          this.notificationService.showSuccess('Ticket Completed', 'Ticket completed, locked, and recorded in Service History.');
+          this.loadData();
+        },
+        error: (err) => {
+          this.isSubmitting = false;
+          this.notificationService.handleApiError('complete service ticket', err);
+          if (err?.status === 409) {
+            this.completeDialogVisible = false;
+            this.loadData();
+          }
+        },
+      });
+  }
+
+  openCancelDialog(ticket: TicketResponseDto): void {
+    this.selectedTicketForCancel = ticket;
+    this.cancelReason = '';
+    this.cancelDialogVisible = true;
+  }
+
+  submitCancelTicket(): void {
+    const reason = this.cancelReason.trim();
+    if (!this.selectedTicketForCancel || !reason || this.isSubmitting) return;
+    this.isSubmitting = true;
+    this.ticketService.cancelTicket(this.selectedTicketForCancel.id, reason).subscribe({
+      next: () => {
+        this.isSubmitting = false;
+        this.cancelDialogVisible = false;
+        this.notificationService.showSuccess('Ticket Cancelled', 'Ticket cancelled permanently.');
+        this.loadData();
+      },
+      error: (err) => {
+        this.isSubmitting = false;
+        this.notificationService.handleApiError('cancel service ticket', err);
+        if (err?.status === 409) {
+          this.cancelDialogVisible = false;
+          this.loadData();
+        }
+      },
     });
   }
 
