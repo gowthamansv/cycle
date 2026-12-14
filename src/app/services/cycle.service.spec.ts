@@ -76,7 +76,8 @@ describe('CycleService', () => {
   it('POST /api/cycles: should create a bicycle without firing duplicate GET requests', () => {
     const payload: CreateCycleRequest = {
       customerId: 'a1b2c3d4-1234-4567-8901-123456789012',
-      model: 'Trek Marlin 7',
+      brand: 'Trek',
+      model: 'Marlin 7',
       serialNumber: 'TRK-001'
     };
 

@@ -806,12 +806,15 @@ export class BicyclesListComponent implements OnInit {
     }
 
     const serial = this.userBikeForm.serialNumber.trim() || `SN-${Date.now()}`;
-    const fullModel = `${this.userBikeForm.brand.trim()} ${this.userBikeForm.model.trim()}`.trim();
+    const brand = this.userBikeForm.brand.trim();
+    const model = this.userBikeForm.model.trim();
+    const fullModel = `${brand} ${model}`.trim();
 
     this.isSubmitting = true;
     const reqPayload: CreateCycleRequest = {
       customerId: this.userBikeForm.customerId,
-      model: fullModel,
+      brand,
+      model,
       serialNumber: serial
     };
 
@@ -881,13 +884,16 @@ export class BicyclesListComponent implements OnInit {
       return;
     }
 
-    const fullModel = `${this.newBike.brand.trim()} ${this.newBike.model.trim()}`.trim();
+    const brand = this.newBike.brand.trim();
+    const model = this.newBike.model.trim();
+    const fullModel = `${brand} ${model}`.trim();
     const serial = this.newBike.serialNumber.trim() || `SN-${Date.now()}`;
 
     this.isSubmitting = true;
     const reqPayload: CreateCycleRequest = {
       customerId: this.newBike.customerId,
-      model: fullModel,
+      brand,
+      model,
       serialNumber: serial
     };
 

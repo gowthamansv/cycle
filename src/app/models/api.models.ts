@@ -376,13 +376,15 @@ export interface Cycle {
 
 export interface CreateCycleRequest {
   customerId: string; // GUID, required
+  brand: string; // required
   model: string; // required
-  serialNumber?: string | null;
+  serialNumber: string; // required
 }
 
 export interface CreateCycleResponse {
   id: string; // GUID
   customerId: string;
+  brand?: string | null;
   model: string;
   serialNumber?: string | null;
   qrToken?: string;

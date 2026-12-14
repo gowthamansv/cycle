@@ -3,18 +3,16 @@ import { TestBed } from '@angular/core/testing';
 import { NavigationCancel, NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import posthog from 'posthog-js';
-import { AnalyticsUserContext, PosthogService } from './posthog.service';
+import { AnalyticsUserContext, POSTHOG_SDK, PosthogService } from './posthog.service';
 
-vi.mock('posthog-js', () => ({
-  default: {
-    init: vi.fn(),
-    capture: vi.fn(),
-    identify: vi.fn(),
-    register: vi.fn(),
-    reset: vi.fn(),
-    get_session_id: vi.fn(() => 'ph-session-abc-123'),
-  },
-}));
+const mockSdk = {
+  init: vi.fn(),
+  capture: vi.fn(),
+  identify: vi.fn(),
+  register: vi.fn(),
+  reset: vi.fn(),
+  get_session_id: vi.fn(() => 'ph-session-abc-123'),
+};
 
 describe('PosthogService', () => {
   let service: PosthogService;
@@ -23,7 +21,15 @@ describe('PosthogService', () => {
   let userContext: AnalyticsUserContext;
 
   beforeEach(() => {
+    TestBed.resetTestingModule();
     vi.clearAllMocks();
+    mockSdk.init.mockReset();
+    mockSdk.capture.mockReset();
+    mockSdk.identify.mockReset();
+    mockSdk.register.mockReset();
+    mockSdk.reset.mockReset();
+    mockSdk.get_session_id.mockReturnValue('ph-session-abc-123');
+    Object.assign(posthog, mockSdk);
     routerEvents$ = new Subject<any>();
     mockRouter = {
       events: routerEvents$.asObservable(),
@@ -46,7 +52,10 @@ describe('PosthogService', () => {
     };
 
     TestBed.configureTestingModule({
-      providers: [PosthogService],
+      providers: [
+        PosthogService,
+        { provide: POSTHOG_SDK, useValue: mockSdk },
+      ],
     });
 
     service = TestBed.inject(PosthogService);

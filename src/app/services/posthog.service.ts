@@ -1,10 +1,15 @@
-import { inject, Injectable, NgZone, PLATFORM_ID } from '@angular/core';
+import { inject, InjectionToken, Injectable, NgZone, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import posthog from 'posthog-js';
 import { environment } from '../../environments/environment';
+
+export const POSTHOG_SDK = new InjectionToken<typeof posthog>('POSTHOG_SDK', {
+    providedIn: 'root',
+    factory: () => posthog,
+});
 
 export type AnalyticsUserRole = 'Admin' | 'Employee' | 'Customer' | 'Anonymous';
 
@@ -302,6 +307,7 @@ const INLINE_BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 })
 export class PosthogService {
     private platformId = inject(PLATFORM_ID);
+    private sdk = inject(POSTHOG_SDK);
     private initialized = false;
     private routeTrackingSubscription: Subscription | null = null;
 
@@ -350,7 +356,7 @@ export class PosthogService {
 
         this.ngZone.runOutsideAngular(() => {
             try {
-                posthog.init(apiKey, {
+                this.sdk.init(apiKey, {
                     api_host: environment.posthogHost,
                     debug: isDev,
                     defaults: '2026-08-30',
@@ -394,7 +400,7 @@ export class PosthogService {
                             });
 
                             // TEMPORARY TEST EVENT — remove these lines after verifying live delivery in PostHog
-                            posthog.capture('localhost_posthog_test', {
+                            this.sdk.capture('localhost_posthog_test', {
                                 source: 'angular_localhost',
                                 environment: 'development',
                             });
@@ -423,7 +429,7 @@ export class PosthogService {
                 if (!environment.production) {
                     console.debug('[PostHog Debug] capture:', eventName, properties);
                 }
-                posthog.capture(eventName, properties);
+                this.sdk.capture(eventName, properties);
             } catch (err) {
                 if (!environment.production) {
                     console.warn('[PostHog Debug] capture failed:', eventName, err);
@@ -443,7 +449,7 @@ export class PosthogService {
                 if (!environment.production) {
                     console.debug('[PostHog Debug] identify:', userId, properties);
                 }
-                posthog.identify(userId, properties);
+                this.sdk.identify(userId, properties);
             } catch (err) {
                 if (!environment.production) {
                     console.warn('[PostHog Debug] identify failed:', err);
@@ -460,7 +466,7 @@ export class PosthogService {
 
         this.ngZone.runOutsideAngular(() => {
             try {
-                posthog.register(properties);
+                this.sdk.register(properties);
             } catch {
                 // Never allow analytics errors to interrupt application flows
             }
@@ -478,7 +484,7 @@ export class PosthogService {
                 if (!environment.production) {
                     console.debug('[PostHog Debug] reset identity');
                 }
-                posthog.reset();
+                this.sdk.reset();
             } catch (err) {
                 if (!environment.production) {
                     console.warn('[PostHog Debug] reset failed:', err);
@@ -716,7 +722,7 @@ export class PosthogService {
         return this.ngZone.runOutsideAngular(() => {
             try {
                 if (typeof posthog?.get_session_id === 'function') {
-                    const sessionId = posthog.get_session_id();
+                    const sessionId = this.sdk.get_session_id();
                     return typeof sessionId === 'string' && sessionId.trim() ? sessionId : null;
                 }
             } catch {

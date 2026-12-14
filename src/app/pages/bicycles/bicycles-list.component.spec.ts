@@ -216,7 +216,8 @@ describe('BicyclesListComponent', () => {
 
     expect(cycleServiceMock.createCycle).toHaveBeenCalledWith({
       customerId: mockCustomers[0].id,
-      model: 'Specialized Allez',
+      brand: 'Specialized',
+      model: 'Allez',
       serialNumber: 'SPC-777'
     });
     expect(notificationServiceMock.showApiSuccess).toHaveBeenCalled();
