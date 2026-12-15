@@ -29,6 +29,7 @@ describe('TechniciansListComponent', () => {
       email: 'marcus@workshop.com',
       phoneNumber: '+15551234567',
       isActive: true,
+      isPendingActivation: false,
       roles: [{ id: 'role-1', name: 'Employee' }],
       groups: [{ id: 'group-1', name: 'Service Team' }]
     },
@@ -39,7 +40,19 @@ describe('TechniciansListComponent', () => {
       email: 'elena@workshop.com',
       phoneNumber: '+15559876543',
       isActive: false,
+      isPendingActivation: false,
       roles: [{ id: 'role-2', name: 'Admin' }],
+      groups: []
+    },
+    {
+      id: 'tech-3',
+      firstName: 'Sam',
+      lastName: 'Pending',
+      email: 'sam@workshop.com',
+      phoneNumber: '+15550001111',
+      isActive: false,
+      isPendingActivation: true,
+      roles: [{ id: 'role-1', name: 'Employee' }],
       groups: []
     }
   ];
@@ -70,7 +83,8 @@ describe('TechniciansListComponent', () => {
 
     authServiceMock = {
       isAdmin: vi.fn(() => true),
-      isAuthenticated: vi.fn(() => true)
+      isAuthenticated: vi.fn(() => true),
+      currentUser: vi.fn(() => ({ id: 'admin-self', role: 'Admin' }))
     };
 
     notificationServiceMock = {
@@ -230,6 +244,132 @@ describe('TechniciansListComponent', () => {
 
       expect(notificationServiceMock.handleApiError).toHaveBeenCalledWith('delete technician', expect.any(Error));
       expect(component.isDeleting).toBe(false);
+    });
+  });
+
+  describe('Phase 03.2B/03.2C User Lifecycle (Filter, Badges, Reversible Deactivate/Reactivate, Pending Onboarding & Guards)', () => {
+    it('should filter All, Active, Inactive (excluding pending), and Pending Activation locally without extra API calls and sync eligible miscService.users', () => {
+      const initialGetUsersCalls = userServiceMock.getUsers.mock.calls.length;
+
+      expect(component.filteredUsers().map((u) => u.id)).toEqual(['tech-1', 'tech-2', 'tech-3']);
+
+      component.statusFilter.set('active');
+      expect(component.filteredUsers().map((u) => u.id)).toEqual(['tech-1']);
+
+      component.statusFilter.set('inactive');
+      expect(component.filteredUsers().map((u) => u.id)).toEqual(['tech-2']);
+
+      component.statusFilter.set('pending');
+      expect(component.filteredUsers().map((u) => u.id)).toEqual(['tech-3']);
+
+      expect(component.getUserStatusLabel(mockUsers[0])).toBe('Active Staff');
+      expect(component.getUserStatusLabel(mockUsers[1])).toBe('Inactive');
+      expect(component.getUserStatusLabel(mockUsers[2])).toBe('Pending Activation');
+
+      expect(userServiceMock.getUsers.mock.calls.length).toBe(initialGetUsersCalls);
+      expect(miscServiceMock.users.set).toHaveBeenCalledWith([
+        {
+          id: 'tech-1',
+          firstName: 'Marcus',
+          lastName: 'Vance',
+          email: 'marcus@workshop.com'
+        }
+      ]);
+    });
+
+    it('should detect missing isPendingActivation compatibility mode and guard edit modal for pending users', () => {
+      const legacyInactive: UserResponse = {
+        id: 'legacy-1',
+        firstName: 'Legacy',
+        email: 'legacy@workshop.com',
+        phoneNumber: '+15557778888',
+        isActive: false
+      };
+
+      expect(component.hasAmbiguousLifecycleState(legacyInactive)).toBe(true);
+      expect(component.isUserAdminInactive(legacyInactive)).toBe(false);
+      expect(component.isUserPending(legacyInactive)).toBe(false);
+      expect(component.getUserStatusLabel(legacyInactive)).toBe('Inactive (Legacy API)');
+
+      component.openEditUserModal(mockUsers[2]);
+      expect(component.editUserIsPending).toBe(true);
+      expect(component.editUserHasAmbiguousState).toBe(false);
+    });
+
+    it('should deactivate an active user via PUT isActive: false (not DELETE), preserve relationships, and avoid redundant ticket GET', () => {
+      const ticketsCallsBefore = ticketServiceMock.getTickets.mock.calls.length;
+      const getUsersCallsBefore = userServiceMock.getUsers.mock.calls.length;
+
+      component.openDeactivateUserDialog(mockUsers[0]);
+      expect(component.deactivateUserDialogVisible).toBe(true);
+
+      component.confirmDeactivateUser();
+
+      expect(userServiceMock.deleteUser).not.toHaveBeenCalled();
+      expect(userServiceMock.updateUser).toHaveBeenCalledWith(
+        'tech-1',
+        expect.objectContaining({
+          id: 'tech-1',
+          firstName: 'Marcus',
+          phoneNumber: '+15551234567',
+          isActive: false
+        })
+      );
+
+      const sentPayload = userServiceMock.updateUser.mock.calls[0][1];
+      expect(sentPayload.roleIds).toBeUndefined();
+      expect(sentPayload.groupIds).toBeUndefined();
+      expect(sentPayload.serviceCenterIds).toBeUndefined();
+      expect((sentPayload as any).deletedAt).toBeUndefined();
+      expect((sentPayload as any).tokenVersion).toBeUndefined();
+
+      expect(component.deactivateUserDialogVisible).toBe(false);
+      expect(notificationServiceMock.showSuccess).toHaveBeenCalledWith('Staff Deactivated', expect.any(String));
+      expect(userServiceMock.getUsers.mock.calls.length).toBe(getUsersCallsBefore + 1);
+      expect(ticketServiceMock.getTickets.mock.calls.length).toBe(ticketsCallsBefore);
+    });
+
+    it('should reactivate an inactive user via PUT isActive: true (not DELETE)', () => {
+      component.openReactivateUserDialog(mockUsers[1]);
+      expect(component.reactivateUserDialogVisible).toBe(true);
+
+      component.confirmReactivateUser();
+
+      expect(userServiceMock.deleteUser).not.toHaveBeenCalled();
+      expect(userServiceMock.updateUser).toHaveBeenCalledWith(
+        'tech-2',
+        expect.objectContaining({
+          id: 'tech-2',
+          firstName: 'Elena',
+          phoneNumber: '+15559876543',
+          isActive: true
+        })
+      );
+      expect(component.reactivateUserDialogVisible).toBe(false);
+      expect(notificationServiceMock.showSuccess).toHaveBeenCalledWith('Staff Reactivated', expect.any(String));
+    });
+
+    it('should preserve dialog state and report 409 conflict without false success on deactivation failure', () => {
+      userServiceMock.updateUser.mockReturnValueOnce(throwError(() => ({ status: 409, error: { message: 'Open tickets assigned' } })));
+
+      component.openDeactivateUserDialog(mockUsers[0]);
+      component.confirmDeactivateUser();
+
+      expect(component.deactivateUserDialogVisible).toBe(true);
+      expect(component.isSubmitting).toBe(false);
+      expect(notificationServiceMock.showSuccess).not.toHaveBeenCalled();
+      expect(notificationServiceMock.handleApiError).toHaveBeenCalledWith('deactivate staff user', expect.anything());
+    });
+
+    it('should prevent duplicate lifecycle submissions while request is in flight and detect self-user', () => {
+      component.openDeactivateUserDialog(mockUsers[0]);
+      component.isSubmitting = true;
+      component.confirmDeactivateUser();
+      expect(userServiceMock.updateUser).not.toHaveBeenCalled();
+
+      authServiceMock.currentUser.mockReturnValue({ id: 'tech-1', role: 'Admin' });
+      expect(component.isSelfUser(mockUsers[0])).toBe(true);
+      expect(component.isSelfUser(mockUsers[1])).toBe(false);
     });
   });
 });

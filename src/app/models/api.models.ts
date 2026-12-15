@@ -282,6 +282,13 @@ export interface UserGroupDto {
   name: string;
 }
 
+export interface UserServiceCenterDto {
+  id: string; // GUID
+  code: string;
+  name: string;
+  isPrimary: boolean;
+}
+
 export interface UserResponse {
   id: string; // GUID
   firstName: string;
@@ -289,9 +296,11 @@ export interface UserResponse {
   email?: string | null;
   phoneNumber?: string | null;
   isActive: boolean;
+  isPendingActivation?: boolean;
   createdAt?: string | null;
   roles?: UserRoleDto[];
   groups?: UserGroupDto[];
+  serviceCenters?: UserServiceCenterDto[];
 }
 
 export interface CreateUserRequest {
@@ -323,6 +332,8 @@ export interface UpdateUserRequest {
   isActive: boolean;
   roleIds?: string[];
   groupIds?: string[];
+  serviceCenterIds?: string[];
+  primaryServiceCenterId?: string | null;
   password?: string;
 }
 

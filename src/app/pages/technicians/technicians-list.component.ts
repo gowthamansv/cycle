@@ -6,6 +6,7 @@ import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { TagModule } from 'primeng/tag';
 import { DialogModule } from 'primeng/dialog';
@@ -30,6 +31,7 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
     ButtonModule,
     InputTextModule,
     SelectModule,
+    SelectButtonModule,
     MultiSelectModule,
     TagModule,
     DialogModule,
@@ -125,8 +127,29 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
 
       <!-- Technicians Table -->
       <div class="card p-0 shadow-sm border border-surface-200 dark:border-surface-700 overflow-hidden">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 border-b border-surface-200 dark:border-surface-700 bg-surface-50/50 dark:bg-surface-900">
+          <div class="flex flex-wrap items-center gap-3">
+            <p-selectbutton
+              [options]="statusFilterOptions"
+              [ngModel]="statusFilter()"
+              (ngModelChange)="statusFilter.set($event || 'all')"
+              optionLabel="label"
+              optionValue="value"
+              [allowEmpty]="false"
+              size="small"
+              ariaLabel="Filter staff by status"
+            ></p-selectbutton>
+            <span *ngIf="hasAnyAmbiguousLifecycleState()" class="text-xs text-amber-600 dark:text-amber-400 font-medium">
+              Lifecycle compatibility mode: server omitted pending-activation status; ambiguous actions are disabled.
+            </span>
+          </div>
+          <div class="text-xs text-muted-color font-medium">
+            Showing {{ filteredUsers().length }} of {{ users().length }} non-deleted staff
+          </div>
+        </div>
+
         <p-table
-          [value]="users()"
+          [value]="filteredUsers()"
           [loading]="userService.isLoading()"
           [paginator]="true"
           [rows]="10"
@@ -184,8 +207,8 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
               </td>
               <td>
                 <p-tag
-                  [value]="user.isActive ? 'Active Staff' : 'Inactive'"
-                  [severity]="user.isActive ? 'success' : 'danger'"
+                  [value]="getUserStatusLabel(user)"
+                  [severity]="getUserStatusSeverity(user)"
                   styleClass="text-xs"
                 ></p-tag>
               </td>
@@ -202,13 +225,37 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
                   ></p-button>
 
                   <p-button
-                    *ngIf="!user.isActive"
+                    *ngIf="authService.isAdmin() && user.isActive"
+                    icon="pi pi-ban"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="warn"
+                    size="small"
+                    [pTooltip]="isSelfUser(user) ? 'You cannot deactivate your own account' : 'Deactivate Staff Account (Reversible)'"
+                    [disabled]="isSubmitting || isDeleting || isSelfUser(user)"
+                    (click)="openDeactivateUserDialog(user)"
+                  ></p-button>
+
+                  <p-button
+                    *ngIf="authService.isAdmin() && isUserAdminInactive(user)"
+                    icon="pi pi-check-circle"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="success"
+                    size="small"
+                    pTooltip="Reactivate Staff Account"
+                    [disabled]="isSubmitting || isDeleting"
+                    (click)="openReactivateUserDialog(user)"
+                  ></p-button>
+
+                  <p-button
+                    *ngIf="authService.isAdmin() && isUserPending(user)"
                     icon="pi pi-envelope"
                     [rounded]="true"
                     [text]="true"
                     severity="warn"
                     size="small"
-                    pTooltip="Resend Activation Email"
+                    pTooltip="Resend Activation Email (Pending Onboarding Only)"
                     [disabled]="isSubmitting || isDeleting"
                     (click)="resendActivationEmail(user)"
                   ></p-button>
@@ -230,8 +277,8 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
                     [text]="true"
                     severity="danger"
                     size="small"
-                    pTooltip="Delete Technician"
-                    [disabled]="isSubmitting || isDeleting"
+                    [pTooltip]="isSelfUser(user) ? 'You cannot delete your own account' : 'Soft-Delete Staff Account'"
+                    [disabled]="isSubmitting || isDeleting || isSelfUser(user)"
                     (click)="openDeleteUserDialog(user)"
                   ></p-button>
                 </div>
@@ -390,9 +437,19 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
           ></p-multiselect>
         </div>
 
-        <div class="flex items-center gap-2 pt-1">
-          <p-checkbox [(ngModel)]="editUser.isActive" [binary]="true" inputId="editIsActive"></p-checkbox>
-          <label for="editIsActive" class="text-sm font-medium text-surface-700 dark:text-surface-300 cursor-pointer">Active Staff Member</label>
+        <div class="flex flex-col gap-1 pt-1">
+          <div class="flex items-center gap-2">
+            <p-checkbox
+              [(ngModel)]="editUser.isActive"
+              [binary]="true"
+              inputId="editIsActive"
+              [disabled]="editUserIsPending || editUserHasAmbiguousState"
+            ></p-checkbox>
+            <label for="editIsActive" class="text-sm font-medium text-surface-700 dark:text-surface-300 cursor-pointer">Active Staff Member</label>
+          </div>
+          <small *ngIf="editUserIsPending" class="text-xs text-amber-600 dark:text-amber-400">
+            Pending onboarding accounts must complete activation via their email link and cannot be activated directly.
+          </small>
         </div>
 
         <div class="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
@@ -402,10 +459,92 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
       </div>
     </p-dialog>
 
+    <!-- Deactivate Confirmation Modal (PUT /api/users/{id} isActive: false) -->
+    <p-dialog
+      [(visible)]="deactivateUserDialogVisible"
+      header="Deactivate Staff Account"
+      [modal]="true"
+      [style]="{ width: '90vw', maxWidth: '480px' }"
+      [draggable]="false"
+    >
+      <div class="flex items-start gap-4 pt-2">
+        <div class="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center shrink-0">
+          <i class="pi pi-ban text-lg"></i>
+        </div>
+        <div>
+          <p class="text-sm text-surface-800 dark:text-surface-200 leading-relaxed">
+            Deactivate <span class="font-bold text-surface-900 dark:text-surface-0">{{ lifecycleTargetName }}</span>?
+          </p>
+          <p class="text-xs text-muted-color mt-2">
+            This action is <strong>reversible</strong>. The user will be blocked from signing in and excluded from new ticket assignments, while their role/service-centre relationships and historical records are preserved.
+          </p>
+        </div>
+      </div>
+      <ng-template #footer>
+        <div class="flex justify-end gap-2 pt-2">
+          <p-button
+            label="Cancel"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="isSubmitting"
+            (click)="deactivateUserDialogVisible = false"
+          ></p-button>
+          <p-button
+            label="Deactivate"
+            severity="warn"
+            icon="pi pi-ban"
+            [loading]="isSubmitting"
+            (click)="confirmDeactivateUser()"
+          ></p-button>
+        </div>
+      </ng-template>
+    </p-dialog>
+
+    <!-- Reactivate Confirmation Modal (PUT /api/users/{id} isActive: true) -->
+    <p-dialog
+      [(visible)]="reactivateUserDialogVisible"
+      header="Reactivate Staff Account"
+      [modal]="true"
+      [style]="{ width: '90vw', maxWidth: '480px' }"
+      [draggable]="false"
+    >
+      <div class="flex items-start gap-4 pt-2">
+        <div class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center shrink-0">
+          <i class="pi pi-check-circle text-lg"></i>
+        </div>
+        <div>
+          <p class="text-sm text-surface-800 dark:text-surface-200 leading-relaxed">
+            Reactivate <span class="font-bold text-surface-900 dark:text-surface-0">{{ lifecycleTargetName }}</span>?
+          </p>
+          <p class="text-xs text-muted-color mt-2">
+            This restores account login and technician assignment eligibility. Previously revoked sessions and tokens will remain invalid; the user must sign in again.
+          </p>
+        </div>
+      </div>
+      <ng-template #footer>
+        <div class="flex justify-end gap-2 pt-2">
+          <p-button
+            label="Cancel"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="isSubmitting"
+            (click)="reactivateUserDialogVisible = false"
+          ></p-button>
+          <p-button
+            label="Reactivate"
+            severity="success"
+            icon="pi pi-check"
+            [loading]="isSubmitting"
+            (click)="confirmReactivateUser()"
+          ></p-button>
+        </div>
+      </ng-template>
+    </p-dialog>
+
     <!-- Delete Confirmation Modal (DELETE /api/users/{id}) -->
     <p-dialog
       [(visible)]="deleteUserDialogVisible"
-      header="Confirm Deletion"
+      header="Confirm Soft Deletion"
       [modal]="true"
       [style]="{ width: '90vw', maxWidth: '460px' }"
       [draggable]="false"
@@ -416,10 +555,10 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
         </div>
         <div>
           <p class="text-sm text-surface-800 dark:text-surface-200 leading-relaxed">
-            Are you sure you want to delete <span class="font-bold text-surface-900 dark:text-surface-0">{{ technicianToDeleteName }}</span>? This action cannot be undone.
+            Are you sure you want to permanently soft-delete <span class="font-bold text-surface-900 dark:text-surface-0">{{ technicianToDeleteName }}</span>? This cannot be reversed through the UI.
           </p>
           <p class="text-xs text-muted-color mt-2">
-            The technician record will be permanently removed from workshop assignments and system directory.
+            The account will be removed from normal user management and assignment selectors, while historical tickets and audit logs are preserved. For a temporary pause, use <strong>Deactivate</strong> instead.
           </p>
         </div>
       </div>
@@ -456,11 +595,34 @@ export class TechniciansListComponent implements OnInit {
 
   addUserDialogVisible = false;
   editUserDialogVisible = false;
+  deactivateUserDialogVisible = false;
+  reactivateUserDialogVisible = false;
   deleteUserDialogVisible = false;
+
+  statusFilter = signal<'all' | 'active' | 'inactive' | 'pending'>('all');
+  statusFilterOptions: { label: string; value: 'all' | 'active' | 'inactive' | 'pending' }[] = [
+    { label: 'All', value: 'all' },
+    { label: 'Active', value: 'active' },
+    { label: 'Inactive', value: 'inactive' },
+    { label: 'Pending Activation', value: 'pending' }
+  ];
+
+  filteredUsers = computed(() => {
+    const filter = this.statusFilter();
+    const list = this.users();
+    if (filter === 'active') return list.filter((u) => u.isActive);
+    if (filter === 'inactive') return list.filter((u) => this.isUserAdminInactive(u));
+    if (filter === 'pending') return list.filter((u) => this.isUserPending(u));
+    return list;
+  });
+
+  editUserIsPending = false;
+  editUserHasAmbiguousState = false;
 
   isSubmitting = false;
   isDeleting = false;
   technicianToDelete: UserResponse | null = null;
+  lifecycleTarget: UserResponse | null = null;
 
   newUser = {
     firstName: '',
@@ -494,26 +656,75 @@ export class TechniciansListComponent implements OnInit {
   }
 
   loadStaff(): void {
+    this.refreshUsersOnly();
+    this.ticketService.getTickets().subscribe();
+  }
+
+  private refreshUsersOnly(): void {
     this.userService.getUsers().subscribe({
       next: (data) => {
-        // Sync active-only staff into miscService.users so inactive users are not exposed as assignable technicians
-        this.miscService.users.set(
-          (data || [])
-            .filter((u) => u.isActive)
-            .map((u) => ({
-              id: u.id,
-              firstName: u.firstName,
-              lastName: u.lastName,
-              email: u.email
-            }))
-        );
+        this.syncActiveMiscUsers(data || []);
       },
       error: (err) => {
         this.notificationService.handleApiError('load staff members', err, 'Unable to load technicians list from server.');
       }
     });
+  }
 
-    this.ticketService.getTickets().subscribe();
+  private syncActiveMiscUsers(list: UserResponse[]): void {
+    // Sync only active, technician-eligible staff into miscService.users so inactive/pending/non-tech users are not exposed as assignable technicians
+    this.miscService.users.set(
+      list
+        .filter((u) => {
+          if (!u.isActive) return false;
+          if (!u.roles || u.roles.length === 0) return true;
+          return u.roles.some((r: any) => {
+            const name = (typeof r === 'string' ? r : r.name || '').toLowerCase();
+            return name === 'employee' || name === 'technician';
+          });
+        })
+        .map((u) => ({
+          id: u.id,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          email: u.email
+        }))
+    );
+  }
+
+  isUserPending(user: UserResponse): boolean {
+    return !user.isActive && user.isPendingActivation === true;
+  }
+
+  isUserAdminInactive(user: UserResponse): boolean {
+    return !user.isActive && user.isPendingActivation === false;
+  }
+
+  hasAmbiguousLifecycleState(user: UserResponse): boolean {
+    return !user.isActive && typeof user.isPendingActivation !== 'boolean';
+  }
+
+  hasAnyAmbiguousLifecycleState(): boolean {
+    return this.users().some((u) => this.hasAmbiguousLifecycleState(u));
+  }
+
+  getUserStatusLabel(user: UserResponse): string {
+    if (user.isActive) return 'Active Staff';
+    if (this.isUserPending(user)) return 'Pending Activation';
+    if (this.isUserAdminInactive(user)) return 'Inactive';
+    return 'Inactive (Legacy API)';
+  }
+
+  getUserStatusSeverity(user: UserResponse): 'success' | 'warn' | 'danger' | 'secondary' {
+    if (user.isActive) return 'success';
+    if (this.isUserPending(user)) return 'warn';
+    if (this.isUserAdminInactive(user)) return 'danger';
+    return 'secondary';
+  }
+
+  isSelfUser(user: UserResponse): boolean {
+    const currentId = this.authService.currentUser?.()?.id;
+    return !!currentId && currentId === user.id;
   }
 
   private loadLookups(): void {
@@ -584,9 +795,9 @@ export class TechniciansListComponent implements OnInit {
   });
 
   availableStaffCount = computed(() => {
-    const total = this.users().length;
+    const totalActive = this.users().filter((u) => u.isActive).length;
     const busy = this.staffWithActiveJobsCount();
-    return Math.max(0, total - busy);
+    return Math.max(0, totalActive - busy);
   });
 
   totalAssignedTicketsCount = computed(() => {
@@ -648,7 +859,7 @@ export class TechniciansListComponent implements OnInit {
           `Staff member ${this.newUser.firstName} ${this.newUser.lastName} registered successfully!`
         );
 
-        this.loadStaff();
+        this.refreshUsersOnly();
       },
       error: (err) => {
         this.isSubmitting = false;
@@ -672,6 +883,8 @@ export class TechniciansListComponent implements OnInit {
       groupIds: groupIds,
       isActive: user.isActive !== false
     };
+    this.editUserIsPending = this.isUserPending(user);
+    this.editUserHasAmbiguousState = this.hasAmbiguousLifecycleState(user);
 
     this.editUserDialogVisible = true;
   }
@@ -723,11 +936,82 @@ export class TechniciansListComponent implements OnInit {
           `Technician ${this.editUser.firstName} ${this.editUser.lastName} updated successfully!`
         );
 
-        this.loadStaff();
+        this.refreshUsersOnly();
       },
       error: (err) => {
         this.isSubmitting = false;
         this.notificationService.handleApiError('update technician', err);
+      }
+    });
+  }
+
+  openDeactivateUserDialog(user: UserResponse): void {
+    this.lifecycleTarget = user;
+    this.deactivateUserDialogVisible = true;
+  }
+
+  openReactivateUserDialog(user: UserResponse): void {
+    this.lifecycleTarget = user;
+    this.reactivateUserDialogVisible = true;
+  }
+
+  get lifecycleTargetName(): string {
+    return this.lifecycleTarget ? this.getUserFullName(this.lifecycleTarget) : 'Staff Member';
+  }
+
+  confirmDeactivateUser(): void {
+    this.submitLifecycleStatusChange(false);
+  }
+
+  confirmReactivateUser(): void {
+    this.submitLifecycleStatusChange(true);
+  }
+
+  private submitLifecycleStatusChange(targetIsActive: boolean): void {
+    if (!this.lifecycleTarget || this.isSubmitting) return;
+
+    const target = this.lifecycleTarget;
+    if (!target.firstName?.trim() || !target.phoneNumber?.trim()) {
+      this.notificationService.showWarning(
+        'Incomplete Staff Record',
+        'Use Edit Technician to provide required identity fields before changing status.'
+      );
+      return;
+    }
+
+    this.isSubmitting = true;
+    // Preserve existing identity fields; omit roleIds/groupIds/serviceCenterIds so backend retains current relationships.
+    const reqPayload: UpdateUserRequest = {
+      id: target.id,
+      firstName: target.firstName.trim(),
+      lastName: target.lastName ? target.lastName.trim() : '',
+      email: target.email ? target.email.trim() : '',
+      phoneNumber: target.phoneNumber.trim(),
+      isActive: targetIsActive
+    };
+
+    this.userService.updateUser(target.id, reqPayload).subscribe({
+      next: () => {
+        this.isSubmitting = false;
+        this.deactivateUserDialogVisible = false;
+        this.reactivateUserDialogVisible = false;
+        this.lifecycleTarget = null;
+
+        this.notificationService.showSuccess(
+          targetIsActive ? 'Staff Reactivated' : 'Staff Deactivated',
+          targetIsActive
+            ? `${this.getUserFullName(target)} is now active and eligible for login and assignment.`
+            : `${this.getUserFullName(target)} has been deactivated. Relationships and history are preserved.`
+        );
+
+        this.refreshUsersOnly();
+      },
+      error: (err) => {
+        this.isSubmitting = false;
+        this.notificationService.handleApiError(
+          targetIsActive ? 'reactivate staff user' : 'deactivate staff user',
+          err
+        );
       }
     });
   }
@@ -779,7 +1063,7 @@ export class TechniciansListComponent implements OnInit {
           `Technician "${userName}" was successfully deleted.`
         );
 
-        this.loadStaff();
+        this.syncActiveMiscUsers(this.users());
       },
       error: (err) => {
         this.isDeleting = false;
