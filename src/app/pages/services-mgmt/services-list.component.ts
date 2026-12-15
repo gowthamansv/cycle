@@ -484,6 +484,7 @@ import { Bicycle } from '../../models/cycle-management.models';
               formControlName="statusId"
               optionLabel="label"
               optionValue="value"
+              appendTo="body"
               styleClass="w-full text-sm"
             ></p-select>
           </div>
@@ -496,6 +497,7 @@ import { Bicycle } from '../../models/cycle-management.models';
               formControlName="priorityId"
               optionLabel="label"
               optionValue="value"
+              appendTo="body"
               styleClass="w-full text-sm"
             ></p-select>
           </div>
@@ -512,6 +514,7 @@ import { Bicycle } from '../../models/cycle-management.models';
             placeholder="Select Technician"
             [filter]="true"
             filterBy="label"
+            appendTo="body"
             styleClass="w-full text-sm"
           ></p-select>
         </div>
@@ -531,7 +534,7 @@ import { Bicycle } from '../../models/cycle-management.models';
         <div class="grid grid-cols-12 gap-3">
           <div class="col-span-12 sm:col-span-6">
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1">Condition at Intake</label>
-            <p-select [options]="conditionOptions" formControlName="udF1" styleClass="w-full text-sm"></p-select>
+            <p-select [options]="conditionOptions" formControlName="udF1" appendTo="body" styleClass="w-full text-sm"></p-select>
           </div>
           <div class="col-span-12 sm:col-span-6">
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1">Approx. Distance Used</label>

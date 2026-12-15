@@ -130,7 +130,7 @@ import { CycleServiceInfoResponse, TicketResponseDto } from '../../models/api.mo
                 </tr>
               </ng-template>
               <ng-template #emptymessage>
-                <tr><td colspan="5" class="text-center p-6 text-muted-color">No service work orders recorded for this bicycle in backend API.</td></tr>
+                <tr><td colspan="5" class="text-center p-6 text-muted-color">No service work orders recorded for this bicycle.</td></tr>
               </ng-template>
             </p-table>
           </div>

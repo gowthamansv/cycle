@@ -68,15 +68,11 @@ import { PosthogService } from '../../services/posthog.service';
           <div *ngIf="intakeQueue().length === 0" class="text-center py-10 text-muted-color text-xs flex flex-col items-center">
             <i class="pi pi-calendar-times text-3xl mb-2 text-surface-400"></i>
             <div class="font-medium text-surface-700 dark:text-surface-300">No New Intake Tickets</div>
-            <p class="text-[11px] text-muted-color mt-1 max-w-xs">
-              Appointments endpoint (GET /api/appointments) is not supported by the backend API. Displaying real intake tickets from GET /api/tickets.
-            </p>
           </div>
         </div>
       </div>
 
       <div class="pt-3 border-t border-surface-200 dark:border-surface-700 mt-3 flex items-center justify-between text-xs text-muted-color">
-        <span>Backend Source: GET /api/tickets</span>
         <a routerLink="/services/new" (click)="trackDashboardNav('New Service', '/services/new')" class="text-primary hover:underline font-semibold flex items-center gap-1">
           + New Service
         </a>

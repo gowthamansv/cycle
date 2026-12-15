@@ -36,7 +36,6 @@ import { PosthogService } from '../../services/posthog.service';
             <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0 tracking-tight">Workshop Operations Dashboard</h1>
             
           </div>
-          <p class="text-sm text-muted-color mt-1">Live bicycle service center data streaming directly from backend API endpoints.</p>
         </div>
 
         <div class="flex items-center gap-3">
@@ -69,7 +68,7 @@ import { PosthogService } from '../../services/posthog.service';
       <!-- Live Backend Summary Strip -->
       <div *ngIf="dashboardSummary()" class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div class="bg-surface-0 dark:bg-surface-900 p-4 rounded-xl border border-surface-200 dark:border-surface-700">
-          <div class="text-xs text-muted-color">API Total Tickets</div>
+          <div class="text-xs text-muted-color">Total Tickets</div>
           <div class="text-xl font-bold">{{ dashboardSummary()!.totalTickets }}</div>
         </div>
         <div class="bg-surface-0 dark:bg-surface-900 p-4 rounded-xl border border-surface-200 dark:border-surface-700">

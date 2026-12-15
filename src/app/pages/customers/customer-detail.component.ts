@@ -231,9 +231,6 @@ import { MiscCustomer, CustomerCycleLookup, TicketResponseDto } from '../../mode
               <div class="pt-4 text-center p-8 text-muted-color">
                 <i class="pi pi-calendar-times text-4xl mb-2 block text-surface-400"></i>
                 <div class="font-medium text-surface-700 dark:text-surface-300">No Appointments Available</div>
-                <div class="text-xs text-muted-color mt-1">
-                  The backend service currently does not provide an appointments API endpoint (GET /api/appointments).
-                </div>
               </div>
             </p-tabpanel>
 
@@ -242,9 +239,7 @@ import { MiscCustomer, CustomerCycleLookup, TicketResponseDto } from '../../mode
               <div class="pt-4 text-center p-8 text-muted-color">
                 <i class="pi pi-credit-card text-4xl mb-2 block text-surface-400"></i>
                 <div class="font-medium text-surface-700 dark:text-surface-300">No Payment Records Available</div>
-                <div class="text-xs text-muted-color mt-1">
-                  The backend service currently does not provide an invoice or payments API endpoint (GET /api/payments).
-                </div>
+               
               </div>
             </p-tabpanel>
           </p-tabpanels>

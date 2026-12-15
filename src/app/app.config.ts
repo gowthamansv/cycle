@@ -17,6 +17,9 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes),
     MessageService,
     providePrimeNG({
+      overlayOptions: {
+        appendTo: 'body',
+      },
       theme: {
         preset: BicyclePreset,
         options: {

@@ -77,9 +77,6 @@ interface NewBikeForm {
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0 tracking-tight">Create Bicycle</h1>
-            <span class="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-              API Live (POST /api/cycles)
-            </span>
           </div>
           <p class="text-sm text-muted-color mt-1">Register a new bicycle profile linked to a rider account into backend database.</p>
         </div>
@@ -95,6 +92,9 @@ interface NewBikeForm {
             optionLabel="label"
             optionValue="value"
             placeholder="Select Registered Rider"
+            [filter]="true"
+            filterBy="label"
+            appendTo="body"
             styleClass="w-full"
           ></p-select>
         </div>
@@ -113,7 +113,7 @@ interface NewBikeForm {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1.5">Bicycle Type *</label>
-            <p-select [options]="typeOptions" [(ngModel)]="userBikeForm.type" styleClass="w-full"></p-select>
+            <p-select [options]="typeOptions" [(ngModel)]="userBikeForm.type" appendTo="body" styleClass="w-full"></p-select>
           </div>
           <div>
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1.5">Frame Number</label>
@@ -424,10 +424,10 @@ interface NewBikeForm {
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1">Bicycle Type *</label>
-            <p-select [options]="typeOptions" [(ngModel)]="newBike.type" styleClass="w-full"></p-select>
+            <p-select [options]="typeOptions" [(ngModel)]="newBike.type" appendTo="body" styleClass="w-full"></p-select>
           </div>
           <div>
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1">Owner (Customer) *</label>
@@ -437,12 +437,15 @@ interface NewBikeForm {
               optionLabel="label"
               optionValue="value"
               placeholder="Select Customer"
+              [filter]="true"
+              filterBy="label"
+              appendTo="body"
               styleClass="w-full"
             ></p-select>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1">Frame Number</label>
             <input pInputText [(ngModel)]="newBike.frameNumber" placeholder="FRM-99210" class="w-full" />

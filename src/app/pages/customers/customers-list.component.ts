@@ -46,9 +46,6 @@ import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
           <h1 class="text-2xl sm:text-3xl font-bold text-surface-900 dark:text-surface-0 tracking-tight">
             Customer Directory
           </h1>
-          <p class="text-sm text-muted-color mt-1">
-            Live client directory powered by <code class="font-mono text-xs bg-surface-100 dark:bg-surface-800 px-1.5 py-0.5 rounded">/api/misc/customers</code>.
-          </p>
         </div>
 
         <div class="flex items-center gap-3">
@@ -81,7 +78,6 @@ import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
         <div class="flex items-center gap-3 text-red-700 dark:text-red-300">
           <i class="pi pi-exclamation-triangle text-xl"></i>
           <div>
-            <div class="font-semibold text-sm">Unable to load customers from /api/misc/customers</div>
             <div class="text-xs text-red-600 dark:text-red-400">{{ loadErrorMessage() }}</div>
           </div>
         </div>
@@ -218,9 +214,6 @@ import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
                   </div>
                   <div>
                     <h3 class="text-base font-semibold text-surface-900 dark:text-surface-0">No customers found</h3>
-                    <p class="text-xs text-muted-color mt-1">
-                      No registered customers found from /api/misc/customers.
-                    </p>
                   </div>
                   <p-button
                     label="Add Customer"
@@ -497,7 +490,7 @@ export class CustomersListComponent implements OnInit {
       error: (err) => {
         this.isLoading.set(false);
         this.loadError.set(true);
-        this.loadErrorMessage.set(err?.message || 'Failed to load customers from /api/misc/customers');
+        this.loadErrorMessage.set(err?.message || 'Failed to load customers');
         this.notificationService.handleApiError('load customers', err, 'Unable to load customers. Please check your connection.');
       }
     });

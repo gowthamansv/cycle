@@ -28,16 +28,6 @@ export const routes: Routes = [
     title: 'Admin Portal Login | Cycle Service Center'
   },
   {
-    path: 'landing',
-    component: Landing,
-    title: 'Cycle Service Center • Premium Workshop & Maintenance'
-  },
-  {
-    path: 'login',
-    component: Login,
-    title: 'Customer Login | Cycle Service Center'
-  },
-  {
     path: 'forgot-password',
     loadComponent: () => import('./pages/auth/forgot-password.component').then((m) => m.ForgotPasswordComponent),
     title: 'Forgot Password | Freewheel Factory'

@@ -48,7 +48,6 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
               {{ users().length }} Staff Members
             </span>
           </div>
-          <p class="text-sm text-muted-color mt-1">Live workshop staff directory and active ticket assignments powered by <code class="font-mono text-xs bg-surface-100 dark:bg-surface-800 px-1.5 py-0.5 rounded">/api/users</code>.</p>
         </div>
 
         <div class="flex items-center gap-3">
@@ -262,7 +261,7 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
       [draggable]="false"
     >
       <div class="space-y-4 pt-2">
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1">First Name *</label>
             <input pInputText [(ngModel)]="newUser.firstName" placeholder="First Name" class="w-full" />
@@ -297,6 +296,7 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
             optionLabel="label"
             optionValue="value"
             placeholder="Select Roles"
+            appendTo="body"
             styleClass="w-full"
           ></p-multiselect>
         </div>
@@ -309,6 +309,7 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
             optionLabel="label"
             optionValue="value"
             placeholder="Select Workshop Groups"
+            appendTo="body"
             styleClass="w-full"
           ></p-multiselect>
         </div>
@@ -334,7 +335,7 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
       [draggable]="false"
     >
       <div class="space-y-4 pt-2">
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-semibold text-muted-color uppercase mb-1">First Name *</label>
             <input pInputText [(ngModel)]="editUser.firstName" placeholder="First Name" class="w-full" />
@@ -371,6 +372,7 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
             optionLabel="label"
             optionValue="value"
             placeholder="Select Roles"
+            appendTo="body"
             styleClass="w-full"
           ></p-multiselect>
         </div>
@@ -383,6 +385,7 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
             optionLabel="label"
             optionValue="value"
             placeholder="Select Workshop Groups"
+            appendTo="body"
             styleClass="w-full"
           ></p-multiselect>
         </div>
@@ -493,14 +496,16 @@ export class TechniciansListComponent implements OnInit {
   loadStaff(): void {
     this.userService.getUsers().subscribe({
       next: (data) => {
-        // Sync with miscService.users for components that reference it
+        // Sync active-only staff into miscService.users so inactive users are not exposed as assignable technicians
         this.miscService.users.set(
-          (data || []).map((u) => ({
-            id: u.id,
-            firstName: u.firstName,
-            lastName: u.lastName,
-            email: u.email
-          }))
+          (data || [])
+            .filter((u) => u.isActive)
+            .map((u) => ({
+              id: u.id,
+              firstName: u.firstName,
+              lastName: u.lastName,
+              email: u.email
+            }))
         );
       },
       error: (err) => {

@@ -35,9 +35,7 @@ import { ServiceHistoryItemDto } from '../../models/api.models';
           <h1 class="text-2xl sm:text-3xl font-bold text-surface-900 dark:text-surface-0 tracking-tight">
             Service History
           </h1>
-          <p class="text-sm text-muted-color mt-1">
-            Permanent completed service snapshots from <code class="font-mono text-xs bg-surface-100 dark:bg-surface-800 px-1.5 py-0.5 rounded">/api/service-history</code>.
-          </p>
+        
         </div>
 
         <div class="flex items-center gap-3">

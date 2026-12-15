@@ -31,7 +31,6 @@ import { PosthogService } from '../../services/posthog.service';
             <i class="pi pi-wrench text-orange-500"></i>
             Live Workshop Service Tickets
           </h3>
-          <p class="text-xs text-muted-color">Actual service tickets from backend API (GET /api/tickets)</p>
         </div>
         <div class="flex items-center gap-2">
           <span class="text-xs bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-200 px-2.5 py-1 rounded-full font-medium">
@@ -150,7 +149,6 @@ import { PosthogService } from '../../services/posthog.service';
             <td colspan="8" class="text-center p-8 text-muted-color">
               <i class="pi pi-inbox text-4xl mb-2 block text-surface-400"></i>
               <div class="font-medium text-surface-700 dark:text-surface-300">No service tickets available</div>
-              <div class="text-xs text-muted-color mt-1">There are currently no active tickets returned by GET /api/tickets.</div>
             </td>
           </tr>
         </ng-template>

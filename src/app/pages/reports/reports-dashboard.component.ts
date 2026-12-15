@@ -16,9 +16,6 @@ import { TicketService } from '../../services/ticket.service';
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0 tracking-tight">Reports & Workshop Analytics</h1>
-            <span class="text-xs px-2.5 py-1 rounded-full font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
-              Live API Metrics
-            </span>
           </div>
           <p class="text-sm text-muted-color mt-1">Operational breakdown and workload distribution calculated from actual service tickets.</p>
         </div>
@@ -57,7 +54,6 @@ import { TicketService } from '../../services/ticket.service';
           <i class="pi pi-chart-bar text-5xl text-surface-400 mb-3"></i>
           <h3 class="text-lg font-bold text-surface-900 dark:text-surface-0">No Analytics Data Available</h3>
           <p class="text-sm text-muted-color max-w-md mx-auto mt-1">
-            Reporting and volume charts require active service tickets from GET /api/tickets.
             Once tickets are created in the system, analytics will automatically populate.
           </p>
         </div>
