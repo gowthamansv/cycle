@@ -42,6 +42,12 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+Library/
+*.log
+*.local.json
+.env
+.env.*
+!.env.example
 
 /.agents
 /.devin
