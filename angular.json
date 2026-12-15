@@ -35,7 +35,7 @@
               "src/assets/styles.scss",
               "src/assets/tailwind.css"
             ],
-            "allowedCommonJsDependencies": ["qrcode", "quill", "chart.js"]
+            "allowedCommonJsDependencies": ["qrcode", "chart.js"]
           },
           "configurations": {
             "production": {
