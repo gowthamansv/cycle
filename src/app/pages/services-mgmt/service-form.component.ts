@@ -165,9 +165,9 @@ interface CycleSpecSummary {
                   type="button"
                   (click)="fetchCustomerCycles(serviceForm.get('customerId')?.value, true)"
                   class="text-[11px] text-orange-600 hover:text-orange-700 dark:text-orange-400 font-medium flex items-center gap-1 transition-colors"
-                  [disabled]="isLoadingCycles"
+                  [disabled]="isLoadingCycles()"
                 >
-                  <i class="pi pi-refresh text-[10px]" [ngClass]="{ 'pi-spin': isLoadingCycles }"></i>
+                  <i class="pi pi-refresh text-[10px]" [ngClass]="{ 'pi-spin': isLoadingCycles() }"></i>
                   <span>Reload Cycles</span>
                 </button>
               </div>
@@ -177,12 +177,12 @@ interface CycleSpecSummary {
                 formControlName="cycleId"
                 optionLabel="label"
                 optionValue="value"
-                [placeholder]="isLoadingCycles ? 'Loading customer cycles...' : (serviceForm.get('customerId')?.value ? 'Select Bicycle' : 'Select Customer first')"
+                [placeholder]="isLoadingCycles() ? 'Loading customer cycles...' : (serviceForm.get('customerId')?.value ? 'Select Bicycle' : 'Select Customer first')"
                 [filter]="true"
                 filterBy="label"
                 (onChange)="onCycleChange($event.value)"
-                [loading]="isLoadingCycles"
-                [disabled]="!serviceForm.get('customerId')?.value || isLoadingCycles || isEditMode"
+                [loading]="isLoadingCycles()"
+                [disabled]="!serviceForm.get('customerId')?.value || isLoadingCycles() || isEditMode"
                 appendTo="body"
                 styleClass="w-full"
                 [ngClass]="{ 'ng-invalid ng-dirty': isFieldInvalid('cycleId') }"
@@ -719,7 +719,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
 
   // Dropdown states & Loading flags
   isLoadingCustomers = false;
-  isLoadingCycles = false;
+  isLoadingCycles = signal<boolean>(false);
   isLoadingAssignees = false;
   noCyclesFound = false;
 
@@ -1035,7 +1035,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
     this.cycleOptions = [];
     this.selectedBicycle = null;
     this.noCyclesFound = false;
-    this.isLoadingCycles = true;
+    this.isLoadingCycles.set(true);
 
     // 2. Cancel any pending request
     if (this.cycleFetchSubscription) {
@@ -1045,7 +1045,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
     // 3. Call GET /api/misc/customers/{customerId}/cycles
     this.cycleFetchSubscription = this.miscService.getCustomerCycles(customerId).pipe(
       catchError((err) => {
-        this.isLoadingCycles = false;
+        this.isLoadingCycles.set(false);
         this.notificationService.showWarning(
           'Cycles API Notice',
           `Could not retrieve cycles from /api/misc/customers/${customerId}/cycles.`
@@ -1054,7 +1054,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
       })
     ).subscribe({
       next: (cycles) => {
-        this.isLoadingCycles = false;
+        this.isLoadingCycles.set(false);
 
         const mappedCycles: CustomerCycleLookup[] = cycles || [];
 
@@ -1092,7 +1092,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
         }
       },
       error: () => {
-        this.isLoadingCycles = false;
+        this.isLoadingCycles.set(false);
         this.noCyclesFound = true;
         this.cycleOptions = [];
         this.selectedBicycle = null;

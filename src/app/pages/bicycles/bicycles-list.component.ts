@@ -357,6 +357,16 @@ interface NewBikeForm {
                     routerLink="/services/new"
                     [queryParams]="{ customerId: cycle.customerId, cycleId: cycle.id }"
                   ></p-button>
+                  <p-button
+                    *ngIf="isAdmin && cycle.isActive !== false"
+                    icon="pi pi-ban"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    size="small"
+                    pTooltip="Deactivate Bicycle"
+                    (click)="openDeactivateDialog(cycle)"
+                  ></p-button>
                 </div>
               </td>
             </tr>
@@ -537,6 +547,40 @@ interface NewBikeForm {
         </div>
       </div>
     </p-dialog>
+
+    <!-- Deactivate Bicycle Confirmation Dialog -->
+    <p-dialog
+      header="Deactivate Bicycle"
+      [(visible)]="deactivateDialogVisible"
+      [modal]="true"
+      [style]="{ width: '26rem' }"
+      [draggable]="false"
+      [resizable]="false"
+    >
+      <div *ngIf="cycleToDeactivate" class="flex flex-col gap-4 pt-2">
+        <p class="text-sm text-surface-700 dark:text-surface-200 m-0">
+          Are you sure you want to deactivate <strong>{{ cycleToDeactivate.model }}</strong>? Historical records are preserved; bicycles with open tickets cannot be deactivated.
+        </p>
+        <div class="flex justify-end gap-2 pt-2">
+          <p-button
+            label="Cancel"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            [disabled]="isDeactivating"
+            (click)="deactivateDialogVisible = false"
+          ></p-button>
+          <p-button
+            label="Deactivate"
+            icon="pi pi-ban"
+            severity="danger"
+            size="small"
+            [loading]="isDeactivating"
+            (click)="confirmDeactivateCycle()"
+          ></p-button>
+        </div>
+      </div>
+    </p-dialog>
   `
 })
 export class BicyclesListComponent implements OnInit {
@@ -556,6 +600,13 @@ export class BicyclesListComponent implements OnInit {
   searchQuery = signal<string>('');
   selectedCustomerId = signal<string | null>(null);
   isSubmitting = false;
+  deactivateDialogVisible = false;
+  cycleToDeactivate: Cycle | null = null;
+  isDeactivating = false;
+
+  get isAdmin(): boolean {
+    return this.authService.isAdmin();
+  }
 
   readonly skeletonRows = [1, 2, 3, 4, 5];
 
@@ -914,6 +965,33 @@ export class BicyclesListComponent implements OnInit {
         error: (err: HttpErrorResponse) => {
           this.isSubmitting = false;
           this.notificationService.handleApiError('register bicycle', err);
+        }
+      });
+  }
+
+  openDeactivateDialog(cycle: Cycle): void {
+    this.cycleToDeactivate = cycle;
+    this.deactivateDialogVisible = true;
+  }
+
+  confirmDeactivateCycle(): void {
+    if (!this.cycleToDeactivate) return;
+    this.isDeactivating = true;
+    const target = this.cycleToDeactivate;
+    this.cycleService
+      .deleteCycle(target.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.isDeactivating = false;
+          this.deactivateDialogVisible = false;
+          this.cycleToDeactivate = null;
+          this.notificationService.showApiSuccess('deactivate', 'Bicycle', `${target.model} deactivated.`);
+          this.loadBicycles();
+        },
+        error: (err: HttpErrorResponse) => {
+          this.isDeactivating = false;
+          this.notificationService.handleApiError('deactivate bicycle', err);
         }
       });
   }

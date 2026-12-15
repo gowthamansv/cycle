@@ -191,6 +191,18 @@ import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
                     [routerLink]="['/services/new']"
                     [queryParams]="{ customerId: customer.id }"
                   ></p-button>
+
+                  <!-- Admin-only Deactivate Customer -->
+                  <p-button
+                    *ngIf="isAdmin && customer.isActive !== false"
+                    icon="pi pi-ban"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    size="small"
+                    pTooltip="Deactivate Customer"
+                    (click)="openDeactivateDialog(customer)"
+                  ></p-button>
                 </div>
               </td>
             </tr>
@@ -387,6 +399,42 @@ import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
         </div>
       </div>
     </p-dialog>
+
+    <!-- ============================================================= -->
+    <!-- 7. DEACTIVATE CUSTOMER CONFIRMATION (DELETE /api/customers)   -->
+    <!-- ============================================================= -->
+    <p-dialog
+      header="Deactivate Customer"
+      [(visible)]="deactivateDialogVisible"
+      [modal]="true"
+      [style]="{ width: '26rem' }"
+      [draggable]="false"
+      [resizable]="false"
+    >
+      <div *ngIf="customerToDeactivate" class="flex flex-col gap-4 pt-2">
+        <p class="text-sm text-surface-700 dark:text-surface-200 m-0">
+          Are you sure you want to deactivate <strong>{{ customerToDeactivate.name }}</strong>? Historical records are preserved; customers with open tickets cannot be deactivated.
+        </p>
+        <div class="flex justify-end gap-2 pt-2">
+          <p-button
+            label="Cancel"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            [disabled]="isDeactivating"
+            (click)="deactivateDialogVisible = false"
+          ></p-button>
+          <p-button
+            label="Deactivate"
+            icon="pi pi-ban"
+            severity="danger"
+            size="small"
+            [loading]="isDeactivating"
+            (click)="confirmDeactivateCustomer()"
+          ></p-button>
+        </div>
+      </div>
+    </p-dialog>
   `
 })
 export class CustomersListComponent implements OnInit {
@@ -408,6 +456,13 @@ export class CustomersListComponent implements OnInit {
   addCustomerDialogVisible = false;
   viewCustomerDialogVisible = false;
   selectedCustomerForView: MiscCustomer | null = null;
+  deactivateDialogVisible = false;
+  customerToDeactivate: MiscCustomer | null = null;
+  isDeactivating = false;
+
+  get isAdmin(): boolean {
+    return this.authService.isAdmin();
+  }
 
   customerForm!: FormGroup;
 
@@ -456,6 +511,30 @@ export class CustomersListComponent implements OnInit {
   openViewDialog(cust: MiscCustomer): void {
     this.selectedCustomerForView = cust;
     this.viewCustomerDialogVisible = true;
+  }
+
+  openDeactivateDialog(cust: MiscCustomer): void {
+    this.customerToDeactivate = cust;
+    this.deactivateDialogVisible = true;
+  }
+
+  confirmDeactivateCustomer(): void {
+    if (!this.customerToDeactivate) return;
+    this.isDeactivating = true;
+    const target = this.customerToDeactivate;
+    this.customerService.deleteCustomer(target.id).subscribe({
+      next: () => {
+        this.isDeactivating = false;
+        this.deactivateDialogVisible = false;
+        this.customerToDeactivate = null;
+        this.notificationService.showApiSuccess('deactivate', 'Customer', `Customer ${target.name} deactivated.`);
+        this.loadCustomers();
+      },
+      error: (err) => {
+        this.isDeactivating = false;
+        this.notificationService.handleApiError('deactivate customer', err);
+      }
+    });
   }
 
   isFieldInvalid(fieldName: string): boolean {
