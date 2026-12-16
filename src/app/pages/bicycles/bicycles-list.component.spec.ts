@@ -18,11 +18,13 @@ describe('BicyclesListComponent', () => {
 
   let cycleServiceMock: {
     getCycles: ReturnType<typeof vi.fn>;
+    getCyclesPaged: ReturnType<typeof vi.fn>;
     createCycle: ReturnType<typeof vi.fn>;
     getCycleServiceInfo: ReturnType<typeof vi.fn>;
   };
   let miscServiceMock: {
     getCustomers: ReturnType<typeof vi.fn>;
+    searchCustomers: ReturnType<typeof vi.fn>;
   };
   let authServiceMock: {
     isAdmin: ReturnType<typeof vi.fn>;
@@ -76,8 +78,18 @@ describe('BicyclesListComponent', () => {
     const isAdmin = options?.isAdmin ?? true;
     const cycles$ = options?.cycles$ ?? of(mockCycles);
 
+    const pagedCycles$ =
+      options?.cycles$ === undefined
+        ? of({ items: mockCycles, totalCount: mockCycles.length, page: 1, pageSize: 20 })
+        : (options.cycles$ as any);
+
     cycleServiceMock = {
       getCycles: vi.fn(() => cycles$),
+      getCyclesPaged: vi.fn(() =>
+        options?.cycles$ === undefined
+          ? of({ items: mockCycles, totalCount: mockCycles.length, page: 1, pageSize: 20 })
+          : pagedCycles$
+      ),
       createCycle: vi.fn(() =>
         of({
           id: 'new-cycle-id',
@@ -92,7 +104,8 @@ describe('BicyclesListComponent', () => {
     };
 
     miscServiceMock = {
-      getCustomers: vi.fn(() => of(mockCustomers))
+      getCustomers: vi.fn(() => of(mockCustomers)),
+      searchCustomers: vi.fn(() => of(mockCustomers))
     };
 
     authServiceMock = {
@@ -133,7 +146,7 @@ describe('BicyclesListComponent', () => {
   it('should call GET /api/cycles on initialization, remove temporary notice, and render mapped fields', async () => {
     await setup();
 
-    expect(cycleServiceMock.getCycles).toHaveBeenCalledTimes(1);
+    expect(cycleServiceMock.getCyclesPaged).toHaveBeenCalledTimes(1);
     expect(component.bicycles()).toEqual(mockCycles);
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
@@ -181,30 +194,22 @@ describe('BicyclesListComponent', () => {
     expect(text).toContain('Unable to load bicycles');
   });
 
-  it('should filter bicycles by search query and customer, and reset filters', async () => {
+  it('should filter bicycles by active state and search query, and reset filters', async () => {
     await setup();
 
-    component.searchQuery.set('Marlin');
-    expect(component.filteredCycles().length).toBe(1);
-    expect(component.filteredCycles()[0].id).toBe(mockCycles[0].id);
-
-    component.searchQuery.set('GNT-204');
-    expect(component.filteredCycles().length).toBe(1);
-    expect(component.filteredCycles()[0].customerName).toBe('Ananya');
-
-    component.searchQuery.set('');
-    component.selectedCustomerId.set(mockCycles[0].customerId);
-    expect(component.filteredCycles().length).toBe(1);
-    expect(component.filteredCycles()[0].customerName).toBe('Gowtham');
+    component.selectActiveFilter(false);
+    expect(cycleServiceMock.getCyclesPaged).toHaveBeenCalledWith(
+      expect.objectContaining({ isActive: false, page: 1, pageSize: 20 })
+    );
 
     component.resetFilters();
-    expect(component.filteredCycles().length).toBe(2);
+    expect(component.isActiveFilter()).toBeNull();
     expect(component.hasActiveFilters()).toBe(false);
   });
 
   it('should create a bicycle via POST /api/cycles and refresh the list without duplicate calls', async () => {
     await setup();
-    expect(cycleServiceMock.getCycles).toHaveBeenCalledTimes(1);
+    const initialCalls = cycleServiceMock.getCyclesPaged.mock.calls.length;
 
     component.openAddModal();
     component.newBike.brand = 'Specialized';
@@ -221,7 +226,7 @@ describe('BicyclesListComponent', () => {
       serialNumber: 'SPC-777'
     });
     expect(notificationServiceMock.showApiSuccess).toHaveBeenCalled();
-    expect(cycleServiceMock.getCycles).toHaveBeenCalledTimes(2);
+    expect(cycleServiceMock.getCyclesPaged).toHaveBeenCalledTimes(initialCalls + 1);
     expect(component.addDialogVisible).toBe(false);
   });
 
@@ -238,7 +243,7 @@ describe('BicyclesListComponent', () => {
   it('should avoid unnecessary GET /api/cycles call for non-admin create-only view', async () => {
     await setup({ isAdmin: false });
 
-    expect(cycleServiceMock.getCycles).not.toHaveBeenCalled();
-    expect(miscServiceMock.getCustomers).toHaveBeenCalledTimes(1);
+    expect(cycleServiceMock.getCyclesPaged).not.toHaveBeenCalled();
+    expect(miscServiceMock.searchCustomers).toHaveBeenCalledTimes(1);
   });
 });

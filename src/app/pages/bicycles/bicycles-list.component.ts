@@ -4,7 +4,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
-import { TableModule } from 'primeng/table';
+import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
+import { TableLazyLoadEvent, TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
@@ -220,26 +221,24 @@ interface NewBikeForm {
                 pInputText
                 type="text"
                 [ngModel]="searchQuery()"
-                (ngModelChange)="searchQuery.set($event)"
-                placeholder="Search by model, customer name, serial number, or QR token..."
+                (ngModelChange)="onSearchChange($event)"
+                placeholder="Search by brand, model, customer name, or serial number..."
                 class="w-full"
               />
             </p-iconfield>
           </div>
 
-          <div class="w-full sm:w-64">
-            <label class="block text-xs font-semibold text-muted-color uppercase mb-1.5">Customer</label>
-            <p-select
-              [options]="customerFilterOptions()"
-              [ngModel]="selectedCustomerId()"
-              (ngModelChange)="selectedCustomerId.set($event)"
-              optionLabel="label"
-              optionValue="value"
-              placeholder="All Customers"
-              [showClear]="true"
-              [filter]="true"
-              styleClass="w-full"
-            ></p-select>
+          <div class="flex items-center gap-1 bg-surface-100 dark:bg-surface-800 p-1 rounded-lg" role="group" aria-label="Bicycle active filter">
+            <button
+              *ngFor="let opt of activeFilterOptions"
+              type="button"
+              (click)="selectActiveFilter(opt.value)"
+              [class]="isActiveFilter() === opt.value
+                ? 'px-2.5 py-1 text-xs font-semibold rounded-md bg-surface-0 dark:bg-surface-700 text-surface-900 dark:text-surface-0 shadow-sm'
+                : 'px-2.5 py-1 text-xs font-medium rounded-md text-muted-color hover:text-surface-900'"
+            >
+              {{ opt.label }}
+            </button>
           </div>
 
           <div class="w-full sm:w-auto">
@@ -259,12 +258,16 @@ interface NewBikeForm {
       <!-- Bicycles Listing Table -->
       <div class="card p-0 shadow-sm border border-surface-200 dark:border-surface-700 overflow-hidden">
         <p-table
-          [value]="filteredCycles()"
+          [value]="bicycles()"
           dataKey="id"
+          [lazy]="true"
+          (onLazyLoad)="onLazyLoad($event)"
+          [totalRecords]="totalCount()"
+          [first]="first()"
           [loading]="isLoading()"
           [paginator]="true"
-          [rows]="10"
-          [rowsPerPageOptions]="[5, 10, 15, 20]"
+          [rows]="pageSize()"
+          [rowsPerPageOptions]="[10, 20, 50, 100]"
           [rowHover]="true"
           responsiveLayout="scroll"
           styleClass="p-datatable-sm"
@@ -670,50 +673,82 @@ export class BicyclesListComponent implements OnInit {
       .sort((a, b) => a.label.localeCompare(b.label));
   });
 
+  readonly activeFilterOptions: { label: string; value: boolean | null }[] = [
+    { label: 'All', value: null },
+    { label: 'Active', value: true },
+    { label: 'Inactive', value: false },
+  ];
+
+  page = signal<number>(1);
+  pageSize = signal<number>(20);
+  first = computed(() => (this.page() - 1) * this.pageSize());
+  totalCount = signal<number>(0);
+  isActiveFilter = signal<boolean | null>(null);
+  private searchInput$ = new Subject<string>();
+  private listSub: Subscription | null = null;
+
   hasActiveFilters = computed<boolean>(() => {
-    return this.searchQuery().trim().length > 0 || this.selectedCustomerId() !== null;
-  });
-
-  filteredCycles = computed<Cycle[]>(() => {
-    const query = this.searchQuery().trim().toLowerCase();
-    const customerId = this.selectedCustomerId();
-
-    return this.bicycles().filter((cycle) => {
-      const matchesCustomer = !customerId || cycle.customerId === customerId;
-      if (!matchesCustomer) {
-        return false;
-      }
-      if (!query) {
-        return true;
-      }
-      return (
-        (cycle.model ?? '').toLowerCase().includes(query) ||
-        (cycle.customerName ?? '').toLowerCase().includes(query) ||
-        (cycle.serialNumber ?? '').toLowerCase().includes(query) ||
-        (cycle.qrToken ?? '').toLowerCase().includes(query)
-      );
-    });
+    return this.searchQuery().trim().length > 0 || this.isActiveFilter() !== null;
   });
 
   ngOnInit(): void {
-    this.refreshCustomerOptions();
-    if (this.authService.isAdmin()) {
-      this.loadBicycles();
+    this.searchInput$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe((term) => {
+        this.searchQuery.set(term);
+        this.page.set(1);
+        this.loadBicycles();
+      });
+
+    if (!this.authService.isAdmin()) {
+      this.refreshCustomerOptions();
     }
+  }
+
+  onLazyLoad(event: TableLazyLoadEvent): void {
+    const rows = event.rows && event.rows > 0 ? Math.min(event.rows, 100) : 20;
+    const nextPage = Math.floor((event.first ?? 0) / rows) + 1;
+    const sizeChanged = rows !== this.pageSize();
+    this.pageSize.set(rows);
+    this.page.set(sizeChanged ? 1 : nextPage);
+    this.loadBicycles();
+  }
+
+  onSearchChange(term: string): void {
+    this.searchInput$.next(term ?? '');
+  }
+
+  selectActiveFilter(val: boolean | null): void {
+    this.isActiveFilter.set(val);
+    this.page.set(1);
+    this.loadBicycles();
   }
 
   loadBicycles(): void {
     this.isLoading.set(true);
     this.loadError.set(false);
     this.loadErrorMessage.set('');
+    this.listSub?.unsubscribe();
 
-    this.cycleService
-      .getCycles()
+    const currentPage = this.page();
+    this.listSub = this.cycleService
+      .getCyclesPaged({
+        page: currentPage,
+        pageSize: this.pageSize(),
+        search: this.searchQuery().trim() || undefined,
+        isActive: this.isActiveFilter(),
+        customerId: this.selectedCustomerId() || undefined,
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (cycles: Cycle[]) => {
-          this.bicycles.set(cycles ?? []);
+        next: (res) => {
+          this.bicycles.set(res?.items ?? []);
+          this.totalCount.set(res?.totalCount ?? 0);
           this.isLoading.set(false);
+          if ((res?.items?.length ?? 0) === 0 && currentPage > 1 && (res?.totalCount ?? 0) > 0) {
+            this.page.set(Math.max(1, Math.ceil(res.totalCount / this.pageSize())));
+            this.loadBicycles();
+          }
         },
         error: (err: HttpErrorResponse) => {
           this.bicycles.set([]);
@@ -732,11 +767,14 @@ export class BicyclesListComponent implements OnInit {
   resetFilters(): void {
     this.searchQuery.set('');
     this.selectedCustomerId.set(null);
+    this.isActiveFilter.set(null);
+    this.page.set(1);
+    this.loadBicycles();
   }
 
-  private refreshCustomerOptions(): void {
+  private refreshCustomerOptions(search = ''): void {
     this.miscService
-      .getCustomers()
+      .searchCustomers(search, 50)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (custs) => {
@@ -750,6 +788,9 @@ export class BicyclesListComponent implements OnInit {
           }
           if (this.customerOptions.length > 0 && !this.userBikeForm.customerId) {
             this.userBikeForm.customerId = this.customerOptions[0].value;
+          }
+          if (this.customerOptions.length > 0 && !this.newBike.customerId) {
+            this.newBike.customerId = this.customerOptions[0].value;
           }
         },
         error: () => {
@@ -914,6 +955,9 @@ export class BicyclesListComponent implements OnInit {
 
   // Admin Actions
   openAddModal(): void {
+    if (this.customerOptions.length === 0) {
+      this.refreshCustomerOptions();
+    }
     const custs = this.customerOptions;
     this.newBike = {
       brand: '',

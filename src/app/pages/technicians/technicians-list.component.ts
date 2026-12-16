@@ -15,10 +15,9 @@ import { MessageModule } from 'primeng/message';
 import { CheckboxModule } from 'primeng/checkbox';
 import { UserService } from '../../services/user.service';
 import { MiscService } from '../../services/misc.service';
-import { TicketService } from '../../services/ticket.service';
 import { AuthService } from '../../common/services/auth.service';
 import { AppNotificationService } from '../../common/services/notification.service';
-import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '../../models/api.models';
+import { CreateUserRequest, UpdateUserRequest, UserResponse, UserWorkloadDto, MiscUser } from '../../models/api.models';
 
 @Component({
   selector: 'app-technicians-list',
@@ -123,6 +122,11 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
             </div>
           </div>
         </div>
+      </div>
+
+      <div *ngIf="workloadError()" class="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-700 text-red-800 dark:text-red-200 text-xs flex items-center justify-between gap-2">
+        <span><i class="pi pi-times-circle mr-2"></i>Unable to load staff workload counts from /api/users/workload.</span>
+        <p-button label="Retry" size="small" severity="danger" [outlined]="true" (onClick)="loadStaff()"></p-button>
       </div>
 
       <!-- Technicians Table -->
@@ -586,12 +590,12 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, MiscUser } from '..
 export class TechniciansListComponent implements OnInit {
   protected userService = inject(UserService);
   protected miscService = inject(MiscService);
-  protected ticketService = inject(TicketService);
   protected authService = inject(AuthService);
   private notificationService = inject(AppNotificationService);
 
   users = this.userService.users;
-  tickets = this.ticketService.tickets;
+  workloadByUser = signal<Map<string, UserWorkloadDto>>(new Map());
+  workloadError = signal<boolean>(false);
 
   addUserDialogVisible = false;
   editUserDialogVisible = false;
@@ -657,7 +661,24 @@ export class TechniciansListComponent implements OnInit {
 
   loadStaff(): void {
     this.refreshUsersOnly();
-    this.ticketService.getTickets().subscribe();
+    this.loadWorkload();
+  }
+
+  private loadWorkload(): void {
+    this.workloadError.set(false);
+    this.userService.getWorkload().subscribe({
+      next: (rows) => {
+        const map = new Map<string, UserWorkloadDto>();
+        for (const row of rows || []) {
+          map.set(row.userId, row);
+        }
+        this.workloadByUser.set(map);
+      },
+      error: () => {
+        this.workloadError.set(true);
+        this.workloadByUser.set(new Map());
+      }
+    });
   }
 
   private refreshUsersOnly(): void {
@@ -767,31 +788,19 @@ export class TechniciansListComponent implements OnInit {
   }
 
   getActiveJobsForUser(userId: string): number {
-    return this.tickets().filter(t => {
-      if (t.assigneeId !== userId) return false;
-      const s = (t.status || '').toLowerCase();
-      return !s.includes('complete') && !s.includes('closed');
-    }).length;
+    return this.workloadByUser().get(userId)?.activeJobs ?? 0;
   }
 
   getCompletedJobsForUser(userId: string): number {
-    return this.tickets().filter(t => {
-      if (t.assigneeId !== userId) return false;
-      const s = (t.status || '').toLowerCase();
-      return s.includes('complete') || s.includes('closed');
-    }).length;
+    return this.workloadByUser().get(userId)?.completedJobs ?? 0;
   }
 
   staffWithActiveJobsCount = computed(() => {
-    const staffIds = new Set(
-      this.tickets()
-        .filter(t => {
-          const s = (t.status || '').toLowerCase();
-          return !s.includes('complete') && !s.includes('closed') && !!t.assigneeId;
-        })
-        .map(t => t.assigneeId)
-    );
-    return staffIds.size;
+    let count = 0;
+    for (const w of this.workloadByUser().values()) {
+      if (w.activeJobs > 0) count++;
+    }
+    return count;
   });
 
   availableStaffCount = computed(() => {
@@ -801,7 +810,11 @@ export class TechniciansListComponent implements OnInit {
   });
 
   totalAssignedTicketsCount = computed(() => {
-    return this.tickets().filter(t => !!t.assigneeId).length;
+    let total = 0;
+    for (const w of this.workloadByUser().values()) {
+      total += (w.activeJobs || 0) + (w.completedJobs || 0);
+    }
+    return total;
   });
 
   openAddUserModal(): void {

@@ -1,8 +1,8 @@
-import { Component, OnInit, inject, effect } from '@angular/core';
+import { Component, effect, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ChartModule } from 'primeng/chart';
 import { LayoutService } from '../../layout/service/layout.service';
-import { TicketService } from '../../services/ticket.service';
+import { DashboardActivityBucket, DashboardPeriodMetadata } from '../../models/api.models';
 
 @Component({
   selector: 'app-service-activity-widget',
@@ -10,105 +10,91 @@ import { TicketService } from '../../services/ticket.service';
   imports: [CommonModule, ChartModule],
   template: `
     <div class="card p-5 mb-0 h-full shadow-sm border border-surface-200 dark:border-surface-700 flex flex-col justify-between">
-      <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center justify-between mb-4 gap-2">
         <div>
           <h3 class="text-base font-bold text-surface-900 dark:text-surface-0 flex items-center gap-2">
             <i class="pi pi-chart-line text-orange-500"></i>
-            Service Activity & Volume
+            Service Activity &amp; Volume
           </h3>
-          <p class="text-xs text-muted-color mt-0.5">Daily ticket creation and completion volume (Last 7 Days)</p>
+          <p class="text-xs text-muted-color mt-0.5">
+            Daily ticket creation &amp; completion ({{ periodLabel() }})
+          </p>
         </div>
-        <span *ngIf="ticketService.tickets().length > 0" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300">
-          {{ ticketService.tickets().length }} Total Records
+        <span *ngIf="totalPeriodActivity() > 0" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300">
+          {{ totalPeriodActivity() }} Events
         </span>
       </div>
 
-      <!-- Chart Display when Real Data Exists -->
-      <div *ngIf="ticketService.tickets().length > 0" class="w-full relative h-72 sm:h-80">
-        <p-chart 
-          type="line" 
-          [data]="chartData" 
-          [options]="chartOptions" 
-          [responsive]="true" 
+      <div *ngIf="activity().length > 0 && hasNonZeroActivity()" class="w-full relative h-72 sm:h-80">
+        <p-chart
+          type="line"
+          [data]="chartData"
+          [options]="chartOptions"
+          [responsive]="true"
           styleClass="w-full h-full"
           [style]="{ height: '100%', width: '100%' }"
         ></p-chart>
       </div>
 
-      <!-- Empty State when No Tickets Exist -->
-      <div *ngIf="ticketService.tickets().length === 0" class="flex flex-col items-center justify-center h-72 text-center p-6 border border-dashed border-surface-200 dark:border-surface-700 rounded-xl">
+      <div *ngIf="activity().length === 0 || !hasNonZeroActivity()" class="flex flex-col items-center justify-center h-72 text-center p-6 border border-dashed border-surface-200 dark:border-surface-700 rounded-xl">
         <i class="pi pi-chart-line text-4xl text-surface-400 mb-2"></i>
         <p class="font-semibold text-surface-700 dark:text-surface-300">No Service Activity Recorded</p>
-        <p class="text-xs text-muted-color mt-1 max-w-sm">Activity charts render dynamically from backend service tickets. Once tickets are created, daily volume trends will appear here.</p>
+        <p class="text-xs text-muted-color mt-1 max-w-sm">
+          No tickets were created or completed in the selected IST period.
+        </p>
       </div>
     </div>
   `
 })
-export class ServiceActivityWidget implements OnInit {
+export class ServiceActivityWidget {
   private layoutService = inject(LayoutService);
-  protected ticketService = inject(TicketService);
+
+  activity = input<DashboardActivityBucket[]>([]);
+  period = input<DashboardPeriodMetadata | null>(null);
+  loading = input<boolean>(false);
 
   chartData: any;
   chartOptions: any;
 
   constructor() {
     effect(() => {
-      // Re-init chart when tickets update or dark mode changes
       const isDark = this.layoutService.isDarkTheme();
-      const tickets = this.ticketService.tickets();
-      this.updateChart(isDark, tickets);
+      const buckets = this.activity();
+      this.updateChart(isDark, buckets);
     });
   }
 
-  ngOnInit(): void {
-    this.updateChart(this.layoutService.isDarkTheme(), this.ticketService.tickets());
+  hasNonZeroActivity(): boolean {
+    return this.activity().some((b) => b.createdCount > 0 || b.completedCount > 0);
   }
 
-  updateChart(isDark: boolean, tickets: any[]): void {
-    if (!tickets || tickets.length === 0) {
-      return;
-    }
+  totalPeriodActivity(): number {
+    return this.activity().reduce((sum, b) => sum + b.createdCount + b.completedCount, 0);
+  }
 
+  periodLabel(): string {
+    const p = this.period();
+    if (!p) return 'Asia/Kolkata';
+    return `${p.from} to ${p.to} • IST`;
+  }
+
+  private updateChart(isDark: boolean, buckets: DashboardActivityBucket[]): void {
     const textColor = isDark ? '#e2e8f0' : '#475569';
-    const textColorSecondary = isDark ? '#94a3b8' : '#94a3b8';
+    const textColorSecondary = '#94a3b8';
     const surfaceBorder = isDark ? '#334155' : '#e2e8f0';
 
-    // Generate past 7 days labels (YYYY-MM-DD)
-    const dayLabels: string[] = [];
-    const dayKeys: string[] = [];
-    const now = new Date();
-
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(now.getDate() - i);
-      const isoDate = d.toISOString().split('T')[0];
-      dayKeys.push(isoDate);
-      dayLabels.push(d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }));
-    }
-
-    // Count actual tickets per day
-    const createdCounts = new Array(7).fill(0);
-    const completedCounts = new Array(7).fill(0);
-
-    for (const ticket of tickets) {
-      if (!ticket.createdAt) continue;
-      const ticketDate = ticket.createdAt.split('T')[0];
-      const idx = dayKeys.indexOf(ticketDate);
-      if (idx !== -1) {
-        createdCounts[idx]++;
-        const status = (ticket.status || '').toLowerCase();
-        if (status.includes('complete') || status.includes('closed') || status.includes('done')) {
-          completedCounts[idx]++;
-        }
-      }
-    }
+    const dayLabels = buckets.map((b) => {
+      const [y, m, d] = b.date.split('-').map(Number);
+      const localDate = new Date(y, (m || 1) - 1, d || 1);
+      return localDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    });
 
     this.chartData = {
       labels: dayLabels,
       datasets: [
         {
           label: 'Tickets Created',
-          data: createdCounts,
+          data: buckets.map((b) => b.createdCount),
           fill: true,
           borderColor: '#ff6a00',
           backgroundColor: 'rgba(255, 106, 0, 0.12)',
@@ -116,17 +102,17 @@ export class ServiceActivityWidget implements OnInit {
           pointBackgroundColor: '#ff6a00',
           pointBorderColor: '#fff',
           pointHoverRadius: 6,
-          pointRadius: 4
+          pointRadius: 3
         },
         {
           label: 'Services Completed',
-          data: completedCounts,
+          data: buckets.map((b) => b.completedCount),
           fill: false,
           borderColor: '#10b981',
           borderDash: [4, 4],
           tension: 0.3,
           pointBackgroundColor: '#10b981',
-          pointRadius: 4
+          pointRadius: 3
         }
       ]
     };
@@ -153,26 +139,13 @@ export class ServiceActivityWidget implements OnInit {
       },
       scales: {
         x: {
-          ticks: {
-            color: textColorSecondary,
-            font: { size: 11 }
-          },
-          grid: {
-            color: surfaceBorder,
-            drawBorder: false
-          }
+          ticks: { color: textColorSecondary, font: { size: 11 } },
+          grid: { color: surfaceBorder, drawBorder: false }
         },
         y: {
-          ticks: {
-            color: textColorSecondary,
-            font: { size: 11 },
-            stepSize: 1
-          },
           beginAtZero: true,
-          grid: {
-            color: surfaceBorder,
-            drawBorder: false
-          }
+          ticks: { color: textColorSecondary, precision: 0, font: { size: 11 } },
+          grid: { color: surfaceBorder, drawBorder: false }
         }
       }
     };

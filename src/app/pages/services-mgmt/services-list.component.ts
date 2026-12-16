@@ -1,8 +1,9 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { TableModule } from 'primeng/table';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, forkJoin, switchMap, takeUntil, catchError, of } from 'rxjs';
+import { TableLazyLoadEvent, TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
@@ -164,52 +165,77 @@ import { Bicycle } from '../../models/cycle-management.models';
       </div>
 
       <!-- ========================================================= -->
-      <!-- 3. FILTERS TOOLBAR                                        -->
+      <!-- 3. FILTERS TOOLBAR (SERVER-SIDE & FACETED)                -->
       <!-- ========================================================= -->
-      <!-- <div class="bg-surface-0 dark:bg-surface-900 p-4 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="flex items-center gap-2 text-xs text-muted-color">
-          <i class="pi pi-filter text-orange-500"></i>
-          <span class="font-semibold uppercase tracking-wider">Filters:</span>
+      <div class="bg-surface-0 dark:bg-surface-900 p-4 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm flex flex-col gap-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="relative flex-1 max-w-md">
+            <i class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-muted-color text-xs"></i>
+            <input
+              pInputText
+              type="text"
+              aria-label="Search service tickets"
+              placeholder="Search customer, bicycle, serial, ticket #..."
+              class="w-full pl-8 pr-3 py-2 text-sm"
+              [ngModel]="searchTerm()"
+              (ngModelChange)="onSearchChange($event)"
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <p-select
+              *ngIf="isAdmin()"
+              [options]="technicianFilterOptions()"
+              [(ngModel)]="selectedTechnicianFilter"
+              (onChange)="applyFilters()"
+              placeholder="All Technicians"
+              styleClass="w-48 text-sm"
+            ></p-select>
+
+            <p-select
+              [options]="priorityFilterOptions()"
+              [(ngModel)]="selectedPriorityFilter"
+              (onChange)="applyFilters()"
+              placeholder="All Priorities"
+              styleClass="w-40 text-sm"
+            ></p-select>
+
+            <p-button
+              *ngIf="hasActiveFilters"
+              icon="pi pi-filter-slash"
+              label="Clear"
+              [outlined]="true"
+              severity="secondary"
+              size="small"
+              (click)="clearFilters()"
+              pTooltip="Clear active filters"
+            ></p-button>
+          </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <p-select
-            [options]="statusFilterOptions"
-            [(ngModel)]="selectedStatusFilter"
-            (onChange)="applyFilters()"
-            placeholder="All Statuses"
-            styleClass="w-40 text-sm"
-          ></p-select>
-
-          
-          <p-select
-            [options]="technicianFilterOptions"
-            [(ngModel)]="selectedTechnicianFilter"
-            (onChange)="applyFilters()"
-            placeholder="All Technicians"
-            styleClass="w-48 text-sm"
-          ></p-select>
-
-          <p-select
-            [options]="priorityFilterOptions"
-            [(ngModel)]="selectedPriorityFilter"
-            (onChange)="applyFilters()"
-            placeholder="All Priorities"
-            styleClass="w-36 text-sm"
-          ></p-select>
-
-          <p-button
-            *ngIf="hasActiveFilters"
-            icon="pi pi-filter-slash"
-            label="Clear"
-            [outlined]="true"
-            severity="secondary"
-            size="small"
-            (click)="clearFilters()"
-            pTooltip="Clear active filters"
-          ></p-button>
+        <!-- 9-Status Faceted Pills -->
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Status facets">
+          <button
+            type="button"
+            (click)="selectStatusFacet(null)"
+            [class]="!selectedStatusFilter
+              ? 'px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-500 text-white'
+              : 'px-2.5 py-1 rounded-full text-xs font-medium bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-200 hover:bg-surface-200'"
+          >
+            All ({{ allFacetCount() }})
+          </button>
+          <button
+            *ngFor="let st of canonicalStatusNames"
+            type="button"
+            (click)="selectStatusFacetByName(st)"
+            [class]="selectedStatusName() === st
+              ? 'px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-500 text-white'
+              : 'px-2.5 py-1 rounded-full text-xs font-medium bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-200 hover:bg-surface-200'"
+          >
+            {{ st }} ({{ statusCounts()[st] ?? 0 }})
+          </button>
         </div>
-      </div> -->
+      </div>
 
       <!-- ========================================================= -->
       <!-- 4. ERROR STATE BANNER                                     -->
@@ -236,11 +262,15 @@ import { Bicycle } from '../../models/cycle-management.models';
       <!-- ========================================================= -->
       <div class="bg-surface-0 dark:bg-surface-900 rounded-2xl border border-surface-200 dark:border-surface-700 shadow-sm overflow-hidden">
         <p-table
-          [value]="filteredTickets()"
+          [value]="tickets()"
+          [lazy]="true"
+          (onLazyLoad)="onLazyLoad($event)"
+          [totalRecords]="totalCount()"
+          [first]="first()"
           [loading]="isLoading()"
           [paginator]="true"
-          [rows]="10"
-          [rowsPerPageOptions]="[10, 20, 50]"
+          [rows]="pageSize()"
+          [rowsPerPageOptions]="[10, 20, 50, 100]"
           responsiveLayout="scroll"
           styleClass="p-datatable-sm p-datatable-striped"
         >
@@ -962,7 +992,7 @@ import { Bicycle } from '../../models/cycle-management.models';
     </p-dialog>
   `
 })
-export class ServicesListComponent implements OnInit {
+export class ServicesListComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
   private ticketService = inject(TicketService);
   private authService = inject(AuthService);
@@ -971,21 +1001,56 @@ export class ServicesListComponent implements OnInit {
   private catalogService = inject(FreewheelCatalogService);
   private configService = inject(AppConfigService);
   private notificationService = inject(AppNotificationService);
+  private destroy$ = new Subject<void>();
+  private searchInput$ = new Subject<string>();
+  private ticketsRequestSub: Subscription | null = null;
+
+  readonly canonicalStatusNames = [
+    'New',
+    'Assigned',
+    'In Progress',
+    'On Hold',
+    'Quality Check',
+    'Ready for Collection',
+    'Delivered',
+    'Completed',
+    'Cancelled'
+  ];
 
   // Reactive state
   tickets = this.ticketService.tickets;
   isLoading = this.ticketService.isLoading;
+  isAdmin = this.authService.isAdmin;
   loadError = signal<boolean>(false);
   loadErrorMessage = signal<string>('');
+
+  // Server pagination & facets
+  page = signal<number>(1);
+  pageSize = signal<number>(20);
+  first = computed(() => (this.page() - 1) * this.pageSize());
+  totalCount = signal<number>(0);
+  statusCounts = signal<Record<string, number>>({});
+  allFacetCount = computed(() =>
+    Object.values(this.statusCounts()).reduce((sum, count) => sum + (count || 0), 0)
+  );
+  sortBy = signal<'createdAt' | 'updatedAt' | 'status' | 'priority'>('createdAt');
+  sortDir = signal<'asc' | 'desc'>('desc');
+  searchTerm = signal<string>('');
 
   // Filters state
   selectedStatusFilter: string | null = null;
   selectedTechnicianFilter: string | null = null;
   selectedPriorityFilter: string | null = null;
+  private statusNameById = new Map<string, string>();
+  private statusIdByName = new Map<string, string>();
+
+  selectedStatusName = computed(() =>
+    this.selectedStatusFilter ? (this.statusNameById.get(this.selectedStatusFilter) ?? null) : null
+  );
 
   statusFilterOptions: { label: string; value: string | null }[] = [];
-  technicianFilterOptions: { label: string; value: string | null }[] = [];
-  priorityFilterOptions: { label: string; value: string | null }[] = [];
+  technicianFilterOptions = signal<{ label: string; value: string | null }[]>([]);
+  priorityFilterOptions = signal<{ label: string; value: string | null }[]>([]);
 
   // Form options
   customerOptions: { label: string; value: string }[] = [];
@@ -1058,39 +1123,46 @@ export class ServicesListComponent implements OnInit {
     });
   });
 
-  // Computed Metrics from real API data
+  // Server-faceted metrics from entire authorized dataset
   metrics = computed(() => {
-    const list = this.tickets();
-    const total = list.length;
-    let newCount = 0;
-    let assigned = 0;
-    let inProgress = 0;
-    let completed = 0;
-
-    for (const t of list) {
-      const s = (t.status || '').toLowerCase();
-      if (s.includes('new') || s.includes('waiting')) {
-        newCount++;
-      } else if (s.includes('assigned')) {
-        assigned++;
-      } else if (s.includes('progress') || s.includes('in progress')) {
-        inProgress++;
-      } else if (s.includes('completed') || s.includes('done')) {
-        completed++;
-      }
-    }
-
-    return { total, newCount, assigned, inProgress, completed };
+    const counts = this.statusCounts();
+    const total = this.allFacetCount();
+    return {
+      total,
+      newCount: counts['New'] ?? 0,
+      assigned: counts['Assigned'] ?? 0,
+      inProgress: counts['In Progress'] ?? 0,
+      completed: counts['Completed'] ?? 0
+    };
   });
 
   get hasActiveFilters(): boolean {
-    return !!(this.selectedStatusFilter || this.selectedTechnicianFilter || this.selectedPriorityFilter);
+    return !!(
+      this.selectedStatusFilter ||
+      this.selectedTechnicianFilter ||
+      this.selectedPriorityFilter ||
+      this.searchTerm().trim()
+    );
   }
 
   ngOnInit(): void {
     this.initForms();
     this.loadCatalogServices();
-    this.loadData();
+    this.loadRequiredLookups();
+
+    this.searchInput$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+      .subscribe((term) => {
+        this.searchTerm.set(term);
+        this.page.set(1);
+        this.fetchPagedTickets();
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+    this.ticketsRequestSub?.unsubscribe();
   }
 
   private loadCatalogServices(): void {
@@ -1123,109 +1195,162 @@ export class ServicesListComponent implements OnInit {
   }
 
   loadData(): void {
-    this.loadError.set(false);
-    this.loadErrorMessage.set('');
-
-    // Fetch Tickets from API
-    this.ticketService.getTickets().subscribe({
-      next: () => { },
-      error: (err) => {
-        this.loadError.set(true);
-        this.loadErrorMessage.set(err?.message || 'Failed to connect to /api/tickets');
-        this.notificationService.handleApiError('load service tickets', err, 'Unable to load service tickets. Please try again.');
-      }
-    });
-
-    // Fetch Misc Lookups
-    this.miscService.loadAllLookups().subscribe({
-      next: (lookups) => {
-        if (lookups.statuses && lookups.statuses.length > 0) {
-          this.statusOptions = lookups.statuses.map(s => ({ label: s.name, value: s.id }));
-          this.statusFilterOptions = [
-            { label: 'All Statuses', value: null },
-            ...lookups.statuses.map(s => ({ label: s.name, value: s.id }))
-          ];
-        }
-
-        if (lookups.priorities && lookups.priorities.length > 0) {
-          this.priorityOptions = lookups.priorities.map(p => ({ label: p.name, value: p.id }));
-          this.priorityFilterOptions = [
-            { label: 'All Priorities', value: null },
-            ...lookups.priorities.map(p => ({ label: p.name, value: p.id }))
-          ];
-        }
-
-        if (lookups.users && lookups.users.length > 0) {
-          this.assigneeOptions = lookups.users.map(u => ({
-            label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email || 'Staff'})`,
-            value: u.id
-          }));
-          this.technicianFilterOptions = [
-            { label: 'All Technicians', value: null },
-            ...lookups.users.map(u => ({
-              label: (u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email) || u.id,
-              value: u.id
-            }))
-          ];
-        }
-
-        if (lookups.customers && lookups.customers.length > 0) {
-          this.customerOptions = lookups.customers.map(c => ({
-            label: `${c.name} (${c.phoneNumber || 'No Phone'})`,
-            value: c.id
-          }));
-        }
-
-        this.populateCycleOptions();
-      }
-    });
+    this.fetchPagedTickets();
   }
 
-  private populateCycleOptions(customerId?: string): void {
-    if (customerId) {
-      this.miscService.getCustomerCycles(customerId).subscribe({
-        next: (cycles) => {
-          this.cycleOptions = (cycles || []).map(b => ({
-            label: `${b.brand || ''} ${b.model || b.cycleModel || 'Bicycle'} (${b.type || b.bicycleType || 'Cycle'}) [S/N: ${b.serialNumber || b.frameNumber || 'N/A'}]`.trim(),
-            value: b.cycleId || b.id || ''
-          }));
+  onLazyLoad(event: TableLazyLoadEvent): void {
+    const rows = event.rows && event.rows > 0 ? Math.min(event.rows, 100) : 20;
+    const nextPage = Math.floor((event.first ?? 0) / rows) + 1;
+    const allowedSort = new Set(['createdAt', 'updatedAt', 'status', 'priority']);
+    const nextSortBy =
+      typeof event.sortField === 'string' && allowedSort.has(event.sortField)
+        ? (event.sortField as 'createdAt' | 'updatedAt' | 'status' | 'priority')
+        : 'createdAt';
+    const nextSortDir: 'asc' | 'desc' = event.sortOrder === 1 ? 'asc' : 'desc';
+
+    const sizeOrSortChanged =
+      rows !== this.pageSize() || nextSortBy !== this.sortBy() || nextSortDir !== this.sortDir();
+    this.pageSize.set(rows);
+    this.sortBy.set(nextSortBy);
+    this.sortDir.set(nextSortDir);
+    this.page.set(sizeOrSortChanged ? 1 : nextPage);
+
+    this.fetchPagedTickets();
+  }
+
+  private fetchPagedTickets(): void {
+    this.loadError.set(false);
+    this.loadErrorMessage.set('');
+    this.ticketsRequestSub?.unsubscribe();
+
+    const currentPage = this.page();
+    this.ticketsRequestSub = this.ticketService
+      .getTicketsPaged({
+        page: currentPage,
+        pageSize: this.pageSize(),
+        search: this.searchTerm().trim() || undefined,
+        statusId: this.selectedStatusFilter || undefined,
+        priorityId: this.selectedPriorityFilter || undefined,
+        assigneeId: this.isAdmin() ? (this.selectedTechnicianFilter || undefined) : undefined,
+        sortBy: this.sortBy(),
+        sortDir: this.sortDir(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.totalCount.set(res.totalCount ?? 0);
+          this.statusCounts.set(res.statusCounts ?? {});
+          if ((res.items?.length ?? 0) === 0 && currentPage > 1 && (res.totalCount ?? 0) > 0) {
+            const lastValidPage = Math.max(1, Math.ceil(res.totalCount / this.pageSize()));
+            if (lastValidPage !== currentPage) {
+              this.page.set(lastValidPage);
+              this.fetchPagedTickets();
+            }
+          }
         },
-        error: () => {
-          this.cycleOptions = [];
+        error: (err) => {
+          this.loadError.set(true);
+          this.loadErrorMessage.set(err?.message || 'Failed to connect to /api/tickets');
+          this.notificationService.handleApiError('load service tickets', err, 'Unable to load service tickets. Please try again.');
         }
       });
-    } else {
-      this.cycleOptions = [];
-    }
+  }
+
+  private loadRequiredLookups(): void {
+    forkJoin({
+      statuses: this.miscService.getStatuses().pipe(catchError(() => of([] as MiscStatus[]))),
+      priorities: this.miscService.getPriorities().pipe(catchError(() => of([] as MiscPriority[]))),
+      users: this.miscService.getUsers().pipe(catchError(() => of([] as MiscUser[]))),
+    })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(({ statuses, priorities, users }) => {
+        this.statusNameById.clear();
+        this.statusIdByName.clear();
+        if (statuses.length > 0) {
+          this.statusOptions = statuses.map((s) => {
+            this.statusNameById.set(s.id, s.name);
+            this.statusIdByName.set(s.name, s.id);
+            return { label: s.name, value: s.id };
+          });
+          this.statusFilterOptions = [
+            { label: 'All Statuses', value: null },
+            ...statuses.map((s) => ({ label: s.name, value: s.id })),
+          ];
+        }
+
+        if (priorities.length > 0) {
+          this.priorityOptions = priorities.map((p) => ({ label: p.name, value: p.id }));
+          this.priorityFilterOptions.set([
+            { label: 'All Priorities', value: null },
+            ...priorities.map((p) => ({ label: p.name, value: p.id })),
+          ]);
+        }
+
+        if (users.length > 0) {
+          this.assigneeOptions = users.map((u) => ({
+            label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email || 'Staff'})`,
+            value: u.id,
+          }));
+          this.technicianFilterOptions.set([
+            { label: 'All Technicians', value: null },
+            ...users.map((u) => ({
+              label: (u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email) || u.id,
+              value: u.id,
+            })),
+          ]);
+        }
+      });
+  }
+
+  onSearchChange(term: string): void {
+    this.searchInput$.next(term ?? '');
+  }
+
+  selectStatusFacet(statusId: string | null): void {
+    this.selectedStatusFilter = statusId;
+    this.page.set(1);
+    this.fetchPagedTickets();
+  }
+
+  selectStatusFacetByName(statusName: string): void {
+    const id = this.statusIdByName.get(statusName) ?? null;
+    this.selectStatusFacet(this.selectedStatusFilter === id ? null : id);
   }
 
   applyFilters(): void {
-    // triggers computed filteredTickets
+    this.page.set(1);
+    this.fetchPagedTickets();
   }
 
   clearFilters(): void {
     this.selectedStatusFilter = null;
     this.selectedTechnicianFilter = null;
     this.selectedPriorityFilter = null;
+    this.searchTerm.set('');
+    this.page.set(1);
+    this.fetchPagedTickets();
   }
 
   openEditDialog(ticket: TicketResponseDto): void {
     this.selectedTicketForEdit = ticket;
 
-    this.miscService.loadAllLookups().subscribe({
-      next: (lookups) => {
-        if (lookups.statuses && lookups.statuses.length > 0) {
-          this.statusOptions = lookups.statuses.map(s => ({ label: s.name, value: s.id }));
-        }
-        if (lookups.priorities && lookups.priorities.length > 0) {
-          this.priorityOptions = lookups.priorities.map(p => ({ label: p.name, value: p.id }));
-        }
-        if (lookups.users && lookups.users.length > 0) {
-          this.assigneeOptions = lookups.users.map(u => ({
-            label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email || 'Staff'})`,
-            value: u.id
-          }));
-        }
+    forkJoin({
+      statuses: this.miscService.getStatuses().pipe(catchError(() => of([] as MiscStatus[]))),
+      priorities: this.miscService.getPriorities().pipe(catchError(() => of([] as MiscPriority[]))),
+      users: this.miscService.getUsers().pipe(catchError(() => of([] as MiscUser[]))),
+    }).subscribe({
+      next: ({ statuses, priorities, users }) => {
+      if (statuses.length > 0) {
+        this.statusOptions = statuses.map((s) => ({ label: s.name, value: s.id }));
+      }
+      if (priorities.length > 0) {
+        this.priorityOptions = priorities.map((p) => ({ label: p.name, value: p.id }));
+      }
+      if (users.length > 0) {
+        this.assigneeOptions = users.map((u) => ({
+          label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email || 'Staff'})`,
+          value: u.id,
+        }));
+      }
 
         const matchedStatus = this.statusOptions.find(
           s => s.value === ticket.statusId || s.label.toLowerCase() === (ticket.status || '').toLowerCase()

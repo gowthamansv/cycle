@@ -11,6 +11,7 @@ import {
   AnalyticsUserRole,
   PosthogService,
 } from '../../services/posthog.service';
+import { SessionCacheService } from '../../services/session-cache.service';
 import {
   ActivateAccountRequest,
   ActivateAccountResponse,
@@ -82,6 +83,7 @@ export class AuthService {
   private platformId = inject(PLATFORM_ID);
   private notificationService = inject(AppNotificationService);
   private posthogService = inject(PosthogService);
+  private sessionCache = inject(SessionCacheService);
 
   // Concurrency guard to prevent duplicate 401 session expiration handling
   private isHandlingSessionExpiration = false;
@@ -94,6 +96,13 @@ export class AuthService {
   currentUser = signal<AuthUser | null>(this.loadStoredUser());
 
   isAuthenticated = computed(() => !!this.token());
+
+  constructor() {
+    const u = this.currentUser();
+    if (u) {
+      this.sessionCache.setScope(u.id, this.userRole() || u.role, this.facility() || u.facility);
+    }
+  }
   isAdmin = computed(() => {
     if (!this.isAuthenticated()) return false;
     const role = (this.userRole() || this.currentUser()?.role || '').toLowerCase();
@@ -589,6 +598,7 @@ export class AuthService {
     if (enrichedUser.facility) {
       this.facility.set(enrichedUser.facility);
     }
+    this.sessionCache.setScope(internalUserId, enrichedUser.role, enrichedUser.facility);
 
     if (isPlatformBrowser(this.platformId)) {
       sessionStorage.setItem('Token', token);
@@ -907,6 +917,7 @@ export class AuthService {
    * Clears in-memory signals and persistent authentication session data
    */
   private clearAuthState(): void {
+    this.sessionCache.clearAll();
     this.token.set(null);
     this.userRole.set(null);
     this.currentUser.set(null);

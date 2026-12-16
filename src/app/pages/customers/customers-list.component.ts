@@ -1,8 +1,9 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
-import { TableModule } from 'primeng/table';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import { TableLazyLoadEvent, TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { DialogModule } from 'primeng/dialog';
@@ -12,9 +13,8 @@ import { MessageModule } from 'primeng/message';
 
 import { AuthService } from '../../common/services/auth.service';
 import { CustomerService } from '../../services/customer.service';
-import { MiscService } from '../../services/misc.service';
 import { AppNotificationService } from '../../common/services/notification.service';
-import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
+import { CustomerResponse, CreateCustomerRequest } from '../../models/api.models';
 
 @Component({
   selector: 'app-customers-list',
@@ -72,6 +72,40 @@ import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
 
 
       <!-- ============================================================= -->
+      <!-- 2. SEARCH & STATUS FILTER TOOLBAR                             -->
+      <!-- ============================================================= -->
+      <div class="bg-surface-0 dark:bg-surface-900 p-4 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="relative flex-1 max-w-md">
+          <i class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-muted-color text-xs"></i>
+          <input
+            pInputText
+            type="text"
+            aria-label="Search customers"
+            placeholder="Search name, phone, email, or code..."
+            class="w-full pl-8 pr-3 py-2 text-sm"
+            [ngModel]="searchTerm()"
+            (ngModelChange)="onSearchChange($event)"
+          />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1 bg-surface-100 dark:bg-surface-800 p-1 rounded-lg" role="group" aria-label="Customer status filter">
+            <button
+              *ngFor="let opt of activeFilterOptions"
+              type="button"
+              (click)="selectActiveFilter(opt.value)"
+              [class]="isActiveFilter() === opt.value
+                ? 'px-2.5 py-1 text-xs font-semibold rounded-md bg-surface-0 dark:bg-surface-700 text-surface-900 dark:text-surface-0 shadow-sm'
+                : 'px-2.5 py-1 text-xs font-medium rounded-md text-muted-color hover:text-surface-900'"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+          <span class="text-xs text-muted-color font-medium px-2">{{ totalCount() }} total</span>
+        </div>
+      </div>
+
+      <!-- ============================================================= -->
       <!-- 3. ERROR BANNER                                               -->
       <!-- ============================================================= -->
       <div *ngIf="loadError()" class="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 flex items-center justify-between">
@@ -91,15 +125,19 @@ import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
       </div>
 
       <!-- ============================================================= -->
-      <!-- 4. CUSTOMERS TABLE (LIVE /api/misc/customers)                -->
+      <!-- 4. CUSTOMERS TABLE (PAGED /api/customers)                     -->
       <!-- ============================================================= -->
       <div class="bg-surface-0 dark:bg-surface-900 rounded-2xl border border-surface-200 dark:border-surface-700 shadow-sm overflow-hidden">
         <p-table
-          [value]="filteredCustomers()"
+          [value]="customers()"
+          [lazy]="true"
+          (onLazyLoad)="onLazyLoad($event)"
+          [totalRecords]="totalCount()"
+          [first]="first()"
           [loading]="isLoading()"
           [paginator]="true"
-          [rows]="10"
-          [rowsPerPageOptions]="[10, 20, 50]"
+          [rows]="pageSize()"
+          [rowsPerPageOptions]="[10, 20, 50, 100]"
           responsiveLayout="scroll"
           styleClass="p-datatable-sm p-datatable-striped"
         >
@@ -430,16 +468,29 @@ import { MiscCustomer, CreateCustomerRequest } from '../../models/api.models';
     </p-dialog>
   `
 })
-export class CustomersListComponent implements OnInit {
+export class CustomersListComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
-  protected miscService = inject(MiscService);
   protected customerService = inject(CustomerService);
   protected authService = inject(AuthService);
   private notificationService = inject(AppNotificationService);
   private router = inject(Router);
+  private destroy$ = new Subject<void>();
+  private searchInput$ = new Subject<string>();
+  private listSub: Subscription | null = null;
 
-  // Reactive state from MiscService
-  customers = this.miscService.customers;
+  readonly activeFilterOptions: { label: string; value: boolean | null }[] = [
+    { label: 'All', value: null },
+    { label: 'Active', value: true },
+    { label: 'Inactive', value: false },
+  ];
+
+  customers = signal<CustomerResponse[]>([]);
+  totalCount = signal<number>(0);
+  page = signal<number>(1);
+  pageSize = signal<number>(20);
+  first = computed(() => (this.page() - 1) * this.pageSize());
+  searchTerm = signal<string>('');
+  isActiveFilter = signal<boolean | null>(null);
   isLoading = signal<boolean>(false);
   loadError = signal<boolean>(false);
   loadErrorMessage = signal<string>('');
@@ -448,9 +499,9 @@ export class CustomersListComponent implements OnInit {
 
   addCustomerDialogVisible = false;
   viewCustomerDialogVisible = false;
-  selectedCustomerForView: MiscCustomer | null = null;
+  selectedCustomerForView: CustomerResponse | null = null;
   deactivateDialogVisible = false;
-  customerToDeactivate: MiscCustomer | null = null;
+  customerToDeactivate: CustomerResponse | null = null;
   isDeactivating = false;
 
   get isAdmin(): boolean {
@@ -459,13 +510,39 @@ export class CustomersListComponent implements OnInit {
 
   customerForm!: FormGroup;
 
-  // Filtered customers directly from misc customers signal
-  filteredCustomers = computed(() => {
-    return this.customers();
-  });
-
   ngOnInit(): void {
     this.initForm();
+    this.searchInput$
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))
+      .subscribe((term) => {
+        this.searchTerm.set(term);
+        this.page.set(1);
+        this.loadCustomers();
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+    this.listSub?.unsubscribe();
+  }
+
+  onLazyLoad(event: TableLazyLoadEvent): void {
+    const rows = event.rows && event.rows > 0 ? Math.min(event.rows, 100) : 20;
+    const nextPage = Math.floor((event.first ?? 0) / rows) + 1;
+    const sizeChanged = rows !== this.pageSize();
+    this.pageSize.set(rows);
+    this.page.set(sizeChanged ? 1 : nextPage);
+    this.loadCustomers();
+  }
+
+  onSearchChange(term: string): void {
+    this.searchInput$.next(term ?? '');
+  }
+
+  selectActiveFilter(val: boolean | null): void {
+    this.isActiveFilter.set(val);
+    this.page.set(1);
     this.loadCustomers();
   }
 
@@ -482,18 +559,33 @@ export class CustomersListComponent implements OnInit {
     this.isLoading.set(true);
     this.loadError.set(false);
     this.loadErrorMessage.set('');
+    this.listSub?.unsubscribe();
 
-    this.miscService.getCustomers().subscribe({
-      next: (data) => {
-        this.isLoading.set(false);
-      },
-      error: (err) => {
-        this.isLoading.set(false);
-        this.loadError.set(true);
-        this.loadErrorMessage.set(err?.message || 'Failed to load customers');
-        this.notificationService.handleApiError('load customers', err, 'Unable to load customers. Please check your connection.');
-      }
-    });
+    const currentPage = this.page();
+    this.listSub = this.customerService
+      .getCustomers({
+        page: currentPage,
+        pageSize: this.pageSize(),
+        search: this.searchTerm().trim() || undefined,
+        isActive: this.isActiveFilter(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.customers.set(res?.items || []);
+          this.totalCount.set(res?.totalCount ?? 0);
+          this.isLoading.set(false);
+          if ((res?.items?.length ?? 0) === 0 && currentPage > 1 && (res?.totalCount ?? 0) > 0) {
+            this.page.set(Math.max(1, Math.ceil(res.totalCount / this.pageSize())));
+            this.loadCustomers();
+          }
+        },
+        error: (err) => {
+          this.isLoading.set(false);
+          this.loadError.set(true);
+          this.loadErrorMessage.set(err?.message || 'Failed to load customers');
+          this.notificationService.handleApiError('load customers', err, 'Unable to load customers. Please check your connection.');
+        }
+      });
   }
 
   openAddCustomerDialog(): void {
@@ -501,12 +593,12 @@ export class CustomersListComponent implements OnInit {
     this.addCustomerDialogVisible = true;
   }
 
-  openViewDialog(cust: MiscCustomer): void {
+  openViewDialog(cust: CustomerResponse): void {
     this.selectedCustomerForView = cust;
     this.viewCustomerDialogVisible = true;
   }
 
-  openDeactivateDialog(cust: MiscCustomer): void {
+  openDeactivateDialog(cust: CustomerResponse): void {
     this.customerToDeactivate = cust;
     this.deactivateDialogVisible = true;
   }

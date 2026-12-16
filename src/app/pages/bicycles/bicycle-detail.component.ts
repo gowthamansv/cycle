@@ -1,145 +1,196 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
+import { TabsModule } from 'primeng/tabs';
 import { TableModule } from 'primeng/table';
-import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
-import { CardModule } from 'primeng/card';
+import { ButtonModule } from 'primeng/button';
+import { Subject, catchError, forkJoin, of, switchMap, takeUntil } from 'rxjs';
 import { CycleService } from '../../services/cycle.service';
 import { TicketService } from '../../services/ticket.service';
-import { CycleServiceInfoResponse, TicketResponseDto } from '../../models/api.models';
+import { ServiceHistoryService } from '../../services/service-history.service';
+import {
+  CycleServiceInfoResponse,
+  ServiceHistoryItemDto,
+  TicketResponseDto
+} from '../../models/api.models';
 
 @Component({
   selector: 'app-bicycle-detail',
   standalone: true,
-  imports: [
-    CommonModule,
-    RouterModule,
-    TableModule,
-    ButtonModule,
-    TagModule,
-    CardModule
-  ],
+  imports: [CommonModule, RouterModule, TabsModule, TableModule, TagModule, ButtonModule],
   template: `
-    <div *ngIf="cycleInfo() as info; else notFound" class="flex flex-col gap-6">
-      <!-- Header Profile Card -->
+    <div *ngIf="cycleInfo(); else notFoundOrLoading" class="flex flex-col gap-6">
+      <!-- Header -->
       <div class="bg-surface-0 dark:bg-surface-900 p-6 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div class="flex items-start gap-4">
           <div class="w-16 h-16 rounded-2xl bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold text-2xl border border-orange-500/20">
-            <i class="pi pi-compass text-3xl"></i>
+            <i class="pi pi-compass text-2xl"></i>
           </div>
           <div>
             <div class="flex items-center gap-3">
-              <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0">{{ info.model || 'Bicycle Profile' }}</h1>
-              <p-tag
-                [value]="info.currentService ? 'In Service' : 'Ready'"
-                [severity]="info.currentService ? 'warn' : 'success'"
-              ></p-tag>
+              <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0">{{ cycleInfo()!.model || 'Bicycle' }}</h1>
+              <p-tag value="Fleet Registered" severity="info"></p-tag>
             </div>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-color mt-1">
-              <span><i class="pi pi-id-card mr-1 text-[11px]"></i>Cycle ID: {{ info.cycleId }}</span>
-              <span *ngIf="info.serialNumber"><i class="pi pi-barcode mr-1 text-[11px]"></i>SN: {{ info.serialNumber }}</span>
-              <span *ngIf="info.customer"><i class="pi pi-user mr-1 text-[11px]"></i>Owner:
-                <a [routerLink]="['/customers', info.customer.id]" class="text-primary hover:underline font-semibold">
-                  {{ info.customer.name }}
+              <span><i class="pi pi-id-card mr-1 text-[11px]"></i>ID: #{{ cycleInfo()!.cycleId.substring(0, 8) | uppercase }}</span>
+              <span *ngIf="cycleInfo()!.serialNumber"><i class="pi pi-barcode mr-1 text-[11px]"></i>S/N: {{ cycleInfo()!.serialNumber }}</span>
+              <span *ngIf="cycleInfo()!.customer?.name">
+                <i class="pi pi-user mr-1 text-[11px]"></i>Owner:
+                <a [routerLink]="['/customers', cycleInfo()!.customer!.id]" class="text-primary hover:underline font-medium">
+                  {{ cycleInfo()!.customer!.name }}
                 </a>
-                <span *ngIf="info.customer.phoneNumber" class="ml-1 text-muted-color">({{ info.customer.phoneNumber }})</span>
               </span>
             </div>
           </div>
         </div>
 
         <div class="flex items-center gap-2">
+          <p-button label="Back" icon="pi pi-arrow-left" severity="secondary" [outlined]="true" size="small" routerLink="/bicycles"></p-button>
           <p-button
-            label="Back"
-            icon="pi pi-arrow-left"
-            severity="secondary"
-            [outlined]="true"
-            routerLink="/bicycles"
-            size="small"
-          ></p-button>
-          <p-button
-            label="+ Service This Bike"
+            label="New Service"
             icon="pi pi-wrench"
-            routerLink="/services/new"
             size="small"
-            styleClass="bg-orange-500 hover:bg-orange-600 border-none text-white font-semibold"
+            [routerLink]="['/services/new']"
+            [queryParams]="{ customerId: cycleInfo()!.customer?.id, cycleId: cycleInfo()!.cycleId }"
           ></p-button>
         </div>
       </div>
 
-      <!-- Key Service Status Info Grid -->
-      <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-12 sm:col-span-4">
-          <div class="card p-4 mb-0 shadow-sm border border-surface-200 dark:border-surface-700">
-            <span class="text-xs text-muted-color uppercase font-semibold">Current Service State</span>
-            <div class="text-xl font-bold text-surface-900 dark:text-surface-0 mt-1 flex items-center gap-2">
-              <span class="w-3 h-3 rounded-full" [ngClass]="info.currentService ? 'bg-amber-500' : 'bg-emerald-500'"></span>
-              {{ info.currentService ? (info.currentService.status || 'Active Service') : 'No Active Service' }}
+      <!-- Current Service Banner if Active -->
+      <div *ngIf="cycleInfo()!.currentService" class="p-4 rounded-xl bg-orange-500/10 border border-orange-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <i class="pi pi-spin pi-cog text-orange-600 text-2xl"></i>
+          <div>
+            <div class="text-xs font-semibold text-orange-700 dark:text-orange-400 uppercase tracking-wider">Active Service In Progress</div>
+            <div class="text-sm font-bold text-surface-900 dark:text-surface-0">
+              {{ cycleInfo()!.currentService!.description || 'Active Service Work Order' }} •
+              <span class="text-orange-600 dark:text-orange-400">{{ cycleInfo()!.currentService!.status }}</span>
             </div>
           </div>
         </div>
-
-        <div class="col-span-12 sm:col-span-4">
-          <div class="card p-4 mb-0 shadow-sm border border-surface-200 dark:border-surface-700">
-            <span class="text-xs text-muted-color uppercase font-semibold">Current Ticket</span>
-            <div class="text-base font-bold text-surface-900 dark:text-surface-0 mt-1 font-mono">
-              {{ info.currentService?.ticketId ? '#' + (info.currentService!.ticketId.substring(0, 8) | uppercase) : 'None' }}
-            </div>
-          </div>
-        </div>
-
-        <div class="col-span-12 sm:col-span-4">
-          <div class="card p-4 mb-0 shadow-sm border border-surface-200 dark:border-surface-700">
-            <span class="text-xs text-muted-color uppercase font-semibold">Total Completed Services</span>
-            <div class="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">
-              {{ info.previousServices ? info.previousServices.length : 0 }}
-            </div>
-          </div>
+        <div class="text-xs text-muted-color">
+          Status: <strong class="text-surface-900 dark:text-surface-0">{{ cycleInfo()!.currentService!.status || 'Active' }}</strong>
         </div>
       </div>
 
-      <!-- Service History & Work Orders -->
-      <div class="grid grid-cols-12 gap-6">
-        <div class="col-span-12">
-          <div class="card p-5 shadow-sm border border-surface-200 dark:border-surface-700">
-            <h3 class="text-base font-bold text-surface-900 dark:text-surface-0 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <i class="pi pi-history text-orange-500"></i>
-              Bicycle Service History
-            </h3>
+      <!-- Details & Scoped Tickets / Lazy History -->
+      <div class="card p-5 mb-0 shadow-sm border border-surface-200 dark:border-surface-700">
+        <p-tabs [value]="activeTab()" (valueChange)="onTabChange($event)">
+          <p-tablist>
+            <p-tab value="0"><i class="pi pi-wrench mr-2"></i>Tickets ({{ ticketsTotalCount() }})</p-tab>
+            <p-tab value="1"><i class="pi pi-history mr-2"></i>Service History</p-tab>
+          </p-tablist>
 
-            <p-table [value]="allCycleTickets" responsiveLayout="scroll" styleClass="p-datatable-sm">
-              <ng-template #header>
-                <tr>
-                  <th>Ticket</th>
-                  <th>Description / Work</th>
-                  <th>Priority</th>
-                  <th>Status</th>
-                  <th>Created Date</th>
-                </tr>
-              </ng-template>
-              <ng-template #body let-t>
-                <tr>
-                  <td><span class="font-mono text-xs font-bold text-primary">#{{ t.id ? (t.id.substring(0, 8) | uppercase) : 'TCK' }}</span></td>
-                  <td>
-                    <div class="text-xs font-medium text-surface-800 dark:text-surface-200">{{ t.udF6 || t.description || 'Service' }}</div>
-                  </td>
-                  <td><p-tag [value]="t.priority || 'Normal'" severity="info"></p-tag></td>
-                  <td><p-tag [value]="t.status || 'Active'" [severity]="t.status === 'Completed' ? 'success' : 'warn'"></p-tag></td>
-                  <td><span class="text-xs text-muted-color font-mono">{{ t.createdAt | date:'short' }}</span></td>
-                </tr>
-              </ng-template>
-              <ng-template #emptymessage>
-                <tr><td colspan="5" class="text-center p-6 text-muted-color">No service work orders recorded for this bicycle.</td></tr>
-              </ng-template>
-            </p-table>
-          </div>
-        </div>
+          <p-tabpanels>
+            <p-tabpanel value="0">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4">
+                <div class="space-y-4">
+                  <h4 class="text-sm font-bold text-surface-900 dark:text-surface-0 uppercase tracking-wider">Bicycle &amp; Owner Details</h4>
+                  <div class="space-y-2 text-sm">
+                    <div class="flex justify-between py-2 border-b border-surface-200 dark:border-surface-700">
+                      <span class="text-muted-color">Model</span>
+                      <span class="font-medium text-surface-900 dark:text-surface-0">{{ cycleInfo()!.model || '—' }}</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-surface-200 dark:border-surface-700">
+                      <span class="text-muted-color">Serial Number</span>
+                      <span class="font-medium text-surface-900 dark:text-surface-0 font-mono">{{ cycleInfo()!.serialNumber || '—' }}</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-surface-200 dark:border-surface-700">
+                      <span class="text-muted-color">Owner</span>
+                      <span class="font-medium text-surface-900 dark:text-surface-0">{{ cycleInfo()!.customer?.name || '—' }}</span>
+                    </div>
+                    <div class="flex justify-between py-2 border-b border-surface-200 dark:border-surface-700">
+                      <span class="text-muted-color">Owner Phone</span>
+                      <span class="font-medium text-surface-900 dark:text-surface-0">{{ cycleInfo()!.customer?.phoneNumber || '—' }}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="md:col-span-2 space-y-4">
+                  <h4 class="text-sm font-bold text-surface-900 dark:text-surface-0 uppercase tracking-wider">Scoped Service Tickets</h4>
+                  <p-table
+                    [value]="cycleTickets()"
+                    [lazy]="true"
+                    (onLazyLoad)="onTicketsLazyLoad($event)"
+                    [totalRecords]="ticketsTotalCount()"
+                    [rows]="20"
+                    [paginator]="true"
+                    responsiveLayout="scroll"
+                    styleClass="p-datatable-sm"
+                  >
+                    <ng-template #header>
+                      <tr>
+                        <th>Ticket ID</th>
+                        <th>Description</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                      </tr>
+                    </ng-template>
+                    <ng-template #body let-t>
+                      <tr>
+                        <td><span class="font-mono text-xs font-bold text-primary">#{{ t.id ? (t.id.substring(0, 8) | uppercase) : 'N/A' }}</span></td>
+                        <td><span class="text-xs truncate max-w-[240px] block">{{ t.udF6 || t.description || 'General Service' }}</span></td>
+                        <td><span class="text-xs font-medium">{{ t.priority || 'Normal' }}</span></td>
+                        <td><p-tag [value]="t.status" [severity]="t.status === 'Completed' ? 'success' : 'warn'"></p-tag></td>
+                        <td><span class="text-xs text-muted-color">{{ t.createdAt | date:'short' }}</span></td>
+                      </tr>
+                    </ng-template>
+                    <ng-template #emptymessage>
+                      <tr><td colspan="5" class="text-center p-6 text-muted-color">No service tickets recorded for this bicycle.</td></tr>
+                    </ng-template>
+                  </p-table>
+                </div>
+              </div>
+            </p-tabpanel>
+
+            <p-tabpanel value="1">
+              <div class="pt-4">
+                <p-table
+                  [value]="serviceHistory()"
+                  [loading]="historyLoading()"
+                  [lazy]="true"
+                  (onLazyLoad)="onHistoryLazyLoad($event)"
+                  [totalRecords]="historyTotalCount()"
+                  [rows]="20"
+                  [paginator]="true"
+                  responsiveLayout="scroll"
+                  styleClass="p-datatable-sm"
+                >
+                  <ng-template #header>
+                    <tr>
+                      <th>Service Date</th>
+                      <th>Work Performed</th>
+                      <th>Completed By</th>
+                      <th>Amount</th>
+                    </tr>
+                  </ng-template>
+                  <ng-template #body let-h>
+                    <tr>
+                      <td><span class="text-xs">{{ h.serviceDate | date:'mediumDate' }}</span></td>
+                      <td><span class="text-xs">{{ h.workPerformed || h.serviceDescription }}</span></td>
+                      <td>{{ h.completedByName }}</td>
+                      <td class="font-mono text-xs font-semibold">₹{{ h.finalAmount }}</td>
+                    </tr>
+                  </ng-template>
+                  <ng-template #emptymessage>
+                    <tr><td colspan="4" class="text-center p-6 text-muted-color">No completed service history records for this bicycle.</td></tr>
+                  </ng-template>
+                </p-table>
+              </div>
+            </p-tabpanel>
+          </p-tabpanels>
+        </p-tabs>
       </div>
     </div>
 
-    <ng-template #notFound>
-      <div class="card text-center p-12">
+    <ng-template #notFoundOrLoading>
+      <div *ngIf="isLoading()" class="card text-center p-12 text-muted-color">
+        <i class="pi pi-spin pi-spinner text-3xl mb-3 block"></i>
+        <div>Loading bicycle profile...</div>
+      </div>
+      <div *ngIf="!isLoading()" class="card text-center p-12">
         <i class="pi pi-exclamation-triangle text-5xl text-surface-400 mb-3"></i>
         <h3 class="text-lg font-bold text-surface-900 dark:text-surface-0">Bicycle Record Not Found</h3>
         <p-button label="Back to Bicycle Fleet" icon="pi pi-arrow-left" routerLink="/bicycles"></p-button>
@@ -147,79 +198,108 @@ import { CycleServiceInfoResponse, TicketResponseDto } from '../../models/api.mo
     </ng-template>
   `
 })
-export class BicycleDetailComponent implements OnInit {
+export class BicycleDetailComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private cycleService = inject(CycleService);
   private ticketService = inject(TicketService);
+  private historyService = inject(ServiceHistoryService);
+  private destroy$ = new Subject<void>();
 
+  cycleId = signal<string>('');
   cycleInfo = signal<CycleServiceInfoResponse | null>(null);
-  allCycleTickets: any[] = [];
+  isLoading = signal<boolean>(true);
+
+  cycleTickets = signal<TicketResponseDto[]>([]);
+  ticketsTotalCount = signal<number>(0);
+
+  activeTab = signal<string>('0');
+  serviceHistory = signal<ServiceHistoryItemDto[]>([]);
+  historyTotalCount = signal<number>(0);
+  historyLoading = signal<boolean>(false);
+  private historyLoaded = false;
 
   ngOnInit(): void {
-    this.route.paramMap.subscribe(params => {
-      const id = params.get('id');
-      if (id) {
-        this.loadCycleDetails(id);
-      }
-    });
-  }
+    this.route.paramMap
+      .pipe(
+        switchMap((params) => {
+          const id = params.get('id') || '';
+          this.cycleId.set(id);
+          this.isLoading.set(true);
+          this.cycleInfo.set(null);
+          this.cycleTickets.set([]);
+          this.serviceHistory.set([]);
+          this.historyLoaded = false;
+          this.activeTab.set('0');
 
-  loadCycleDetails(id: string): void {
-    this.cycleService.getCycleServiceInfo(id).subscribe({
-      next: (res) => {
-        this.cycleInfo.set(res);
-        this.buildTicketsList(id);
-      },
-      error: () => {
-        // Also check if tickets have this bicycle
-        this.ticketService.getTickets().subscribe({
-          next: (tickets) => {
-            const found = (tickets || []).filter(t => t.cycleId === id);
-            if (found.length > 0) {
-              const first = found[0];
-              this.cycleInfo.set({
-                cycleId: id,
-                model: first.cycleModel,
-                serialNumber: first.serialNumber,
-                customer: {
-                  id: first.customerId,
-                  name: first.customerName,
-                  phoneNumber: first.contactPhone,
-                  email: first.contactEmail
-                },
-                currentService: null,
-                previousServices: []
-              });
-              this.allCycleTickets = found;
-            } else {
-              this.cycleInfo.set(null);
-            }
-          },
-          error: () => {
-            this.cycleInfo.set(null);
+          if (!id) {
+            this.isLoading.set(false);
+            return of(null);
           }
-        });
-      }
-    });
+
+          return forkJoin({
+            info: this.cycleService.getCycleServiceInfo(id).pipe(catchError(() => of(null))),
+            tickets: this.ticketService.getTicketsPaged({ cycleId: id, page: 1, pageSize: 20 }).pipe(catchError(() => of(null))),
+          });
+        }),
+        takeUntil(this.destroy$)
+      )
+      .subscribe((res) => {
+        this.isLoading.set(false);
+        if (!res) return;
+        this.cycleInfo.set(res.info);
+        this.cycleTickets.set(res.tickets?.items ?? []);
+        this.ticketsTotalCount.set(res.tickets?.totalCount ?? 0);
+      });
   }
 
-  private buildTicketsList(cycleId: string): void {
-    this.ticketService.getTickets().subscribe({
-      next: (tickets) => {
-        const matching = (tickets || []).filter(t => t.cycleId === cycleId);
-        const info = this.cycleInfo();
-        if (matching.length > 0) {
-          this.allCycleTickets = matching;
-        } else if (info?.previousServices) {
-          this.allCycleTickets = info.previousServices.map(s => ({
-            id: s.ticketId,
-            description: s.description,
-            priority: s.priority,
-            status: s.status,
-            createdAt: s.createdAt
-          }));
-        }
-      }
-    });
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  onTabChange(val: unknown): void {
+    const tab = String(val ?? '0');
+    this.activeTab.set(tab);
+    if (tab === '1' && !this.historyLoaded && this.cycleId()) {
+      this.loadHistory(1);
+    }
+  }
+
+  onTicketsLazyLoad(event: { first?: number | null; rows?: number | null }): void {
+    const id = this.cycleId();
+    if (!id) return;
+    const rows = event.rows && event.rows > 0 ? Math.min(event.rows, 100) : 20;
+    const page = Math.floor((event.first ?? 0) / rows) + 1;
+    if (page === 1 && this.cycleTickets().length > 0) return;
+    this.ticketService
+      .getTicketsPaged({ cycleId: id, page, pageSize: rows })
+      .pipe(catchError(() => of(null)), takeUntil(this.destroy$))
+      .subscribe((res) => {
+        if (!res) return;
+        this.cycleTickets.set(res.items ?? []);
+        this.ticketsTotalCount.set(res.totalCount ?? 0);
+      });
+  }
+
+  onHistoryLazyLoad(event: { first?: number | null; rows?: number | null }): void {
+    if (!this.historyLoaded) return;
+    const rows = event.rows && event.rows > 0 ? Math.min(event.rows, 100) : 20;
+    const page = Math.floor((event.first ?? 0) / rows) + 1;
+    this.loadHistory(page, rows);
+  }
+
+  private loadHistory(page = 1, pageSize = 20): void {
+    const id = this.cycleId();
+    if (!id) return;
+    this.historyLoading.set(true);
+    this.historyLoaded = true;
+    this.historyService
+      .getCycleServiceHistory(id, page, pageSize)
+      .pipe(catchError(() => of(null)), takeUntil(this.destroy$))
+      .subscribe((res) => {
+        this.historyLoading.set(false);
+        this.serviceHistory.set(res?.items ?? []);
+        this.historyTotalCount.set(res?.totalCount ?? 0);
+      });
   }
 }

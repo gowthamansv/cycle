@@ -62,6 +62,11 @@ describe('TechniciansListComponent', () => {
       users: vi.fn(() => mockUsers),
       isLoading: vi.fn(() => false),
       getUsers: vi.fn(() => of(mockUsers)),
+      getWorkload: vi.fn(() => of([
+        { userId: 'tech-1', activeJobs: 2, completedJobs: 5 },
+        { userId: 'tech-2', activeJobs: 0, completedJobs: 0 },
+        { userId: 'tech-pending', activeJobs: 0, completedJobs: 0 }
+      ])),
       createUser: vi.fn(() => of({ id: 'tech-3', firstName: 'New', lastName: 'Tech', email: 'new@workshop.com', phoneNumber: '+15553334444', isActive: true, createdAt: '' } as CreateUserResponse)),
       updateUser: vi.fn(() => of({ id: 'tech-1', firstName: 'Marcus', lastName: 'Updated', email: 'marcus@workshop.com', phoneNumber: '+15551234567', isActive: true, createdAt: '' } as UpdateUserResponse)),
       deleteUser: vi.fn(() => of(void 0))
@@ -114,11 +119,12 @@ describe('TechniciansListComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should initialize and load staff members via GET /api/users', () => {
+  it('should initialize and load staff members via GET /api/users and GET /api/users/workload', () => {
     expect(userServiceMock.getUsers).toHaveBeenCalled();
+    expect(userServiceMock.getWorkload).toHaveBeenCalled();
     expect(miscServiceMock.getRoles).toHaveBeenCalled();
     expect(miscServiceMock.getGroups).toHaveBeenCalled();
-    expect(ticketServiceMock.getTickets).toHaveBeenCalled();
+    expect(ticketServiceMock.getTickets).not.toHaveBeenCalled();
   });
 
   describe('Create Technician (POST /api/users)', () => {

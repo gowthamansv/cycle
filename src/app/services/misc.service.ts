@@ -1,8 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable, forkJoin, of, tap, shareReplay, catchError } from 'rxjs';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable, forkJoin, of, tap, catchError } from 'rxjs';
 import { AppConfigService } from '../app.config.service';
 import { AppNotificationService } from '../common/services/notification.service';
+import { SessionCacheService } from './session-cache.service';
 import {
   MiscRole,
   MiscUser,
@@ -29,6 +30,7 @@ export class MiscService {
   private http = inject(HttpClient);
   private configService = inject(AppConfigService);
   private notificationService = inject(AppNotificationService);
+  private sessionCache = inject(SessionCacheService);
 
   // Reactive state signals
   roles = signal<MiscRole[]>([]);
@@ -44,77 +46,121 @@ export class MiscService {
   }
 
   /**
-   * GET /api/misc/roles
+   * GET /api/misc/roles (session-cached, in-flight deduplicated)
    */
-  getRoles(): Observable<MiscRole[]> {
-    return this.http.get<MiscRole[]>(`${this.baseUrl}api/misc/roles`).pipe(
-      tap((data) => this.roles.set(data || [])),
-      catchError((err) => {
-        this.notificationService.handleApiError('load user roles', err, 'Unable to load user roles. Please try again.');
-        return of(this.roles());
-      }),
-      shareReplay(1)
+  getRoles(forceRefresh = false): Observable<MiscRole[]> {
+    if (forceRefresh) {
+      this.sessionCache.invalidatePrefix('misc:roles');
+    }
+    return this.sessionCache.getOrFetch('misc:roles', 'all', () =>
+      this.http.get<MiscRole[]>(`${this.baseUrl}api/misc/roles`).pipe(
+        tap((data) => this.roles.set(data || [])),
+        catchError((err) => {
+          this.notificationService.handleApiError('load user roles', err, 'Unable to load user roles. Please try again.');
+          throw err;
+        })
+      )
     );
   }
 
   /**
-   * GET /api/misc/users
+   * GET /api/misc/users (session-cached, invalidated on user mutations)
    */
-  getUsers(): Observable<MiscUser[]> {
-    return this.http.get<MiscUser[]>(`${this.baseUrl}api/misc/users`).pipe(
-      tap((data) => this.users.set(data || [])),
-      catchError((err) => {
-        this.notificationService.handleApiError('load system users', err, 'Unable to load users list. Please try again.');
-        return of(this.users());
-      }),
-      shareReplay(1)
+  getUsers(forceRefresh = false): Observable<MiscUser[]> {
+    if (forceRefresh) {
+      this.sessionCache.invalidatePrefix('misc:users');
+    }
+    return this.sessionCache.getOrFetch('misc:users', 'all', () =>
+      this.http.get<MiscUser[]>(`${this.baseUrl}api/misc/users`).pipe(
+        tap((data) => this.users.set(data || [])),
+        catchError((err) => {
+          this.notificationService.handleApiError('load system users', err, 'Unable to load users list. Please try again.');
+          throw err;
+        })
+      )
     );
   }
 
   /**
-   * GET /api/misc/statuses
+   * GET /api/misc/statuses (session-cached, in-flight deduplicated)
    */
-  getStatuses(): Observable<MiscStatus[]> {
-    return this.http.get<MiscStatus[]>(`${this.baseUrl}api/misc/statuses`).pipe(
-      tap((data) => this.statuses.set(data || [])),
-      catchError((err) => {
-        this.notificationService.handleApiError('load ticket statuses', err, 'Unable to load service status options.');
-        return of(this.statuses());
-      }),
-      shareReplay(1)
+  getStatuses(forceRefresh = false): Observable<MiscStatus[]> {
+    if (forceRefresh) {
+      this.sessionCache.invalidatePrefix('misc:statuses');
+    }
+    return this.sessionCache.getOrFetch('misc:statuses', 'all', () =>
+      this.http.get<MiscStatus[]>(`${this.baseUrl}api/misc/statuses`).pipe(
+        tap((data) => this.statuses.set(data || [])),
+        catchError((err) => {
+          this.notificationService.handleApiError('load ticket statuses', err, 'Unable to load service status options.');
+          throw err;
+        })
+      )
     );
   }
 
   /**
-   * GET /api/misc/priorities
+   * GET /api/misc/priorities (session-cached, in-flight deduplicated)
    */
-  getPriorities(): Observable<MiscPriority[]> {
-    return this.http.get<MiscPriority[]>(`${this.baseUrl}api/misc/priorities`).pipe(
-      tap((data) => this.priorities.set(data || [])),
-      catchError((err) => {
-        this.notificationService.handleApiError('load priority options', err, 'Unable to load ticket priority options.');
-        return of(this.priorities());
-      }),
-      shareReplay(1)
+  getPriorities(forceRefresh = false): Observable<MiscPriority[]> {
+    if (forceRefresh) {
+      this.sessionCache.invalidatePrefix('misc:priorities');
+    }
+    return this.sessionCache.getOrFetch('misc:priorities', 'all', () =>
+      this.http.get<MiscPriority[]>(`${this.baseUrl}api/misc/priorities`).pipe(
+        tap((data) => this.priorities.set(data || [])),
+        catchError((err) => {
+          this.notificationService.handleApiError('load priority options', err, 'Unable to load ticket priority options.');
+          throw err;
+        })
+      )
     );
   }
 
   /**
-   * GET /api/misc/groups
+   * GET /api/misc/groups (session-cached, in-flight deduplicated)
    */
-  getGroups(): Observable<MiscGroup[]> {
-    return this.http.get<MiscGroup[]>(`${this.baseUrl}api/misc/groups`).pipe(
-      tap((data) => this.groups.set(data || [])),
-      catchError((err) => {
-        this.notificationService.handleApiError('load user groups', err, 'Unable to load user groups.');
-        return of(this.groups());
-      }),
-      shareReplay(1)
+  getGroups(forceRefresh = false): Observable<MiscGroup[]> {
+    if (forceRefresh) {
+      this.sessionCache.invalidatePrefix('misc:groups');
+    }
+    return this.sessionCache.getOrFetch('misc:groups', 'all', () =>
+      this.http.get<MiscGroup[]>(`${this.baseUrl}api/misc/groups`).pipe(
+        tap((data) => this.groups.set(data || [])),
+        catchError((err) => {
+          this.notificationService.handleApiError('load user groups', err, 'Unable to load user groups.');
+          throw err;
+        })
+      )
     );
   }
 
   /**
-   * GET /api/misc/customers
+   * Bounded typeahead lookup: GET /api/misc/customers?search=...&limit=50
+   */
+  searchCustomers(search = '', limit = 50): Observable<MiscCustomer[]> {
+    const normalizedSearch = search.trim();
+    const boundedLimit = Math.min(Math.max(1, Math.trunc(limit)), 100);
+    const cacheKey = `${normalizedSearch.toLowerCase()}::${boundedLimit}`;
+
+    return this.sessionCache.getOrFetch(
+      'misc:customersSearch',
+      cacheKey,
+      () => {
+        const params = new HttpParams()
+          .set('search', normalizedSearch)
+          .set('limit', String(boundedLimit));
+        return this.http.get<MiscCustomer[]>(`${this.baseUrl}api/misc/customers`, { params }).pipe(
+          tap((data) => this.customers.set(data || []))
+        );
+      },
+      { maxEntries: 25 }
+    );
+  }
+
+  /**
+   * Legacy unbounded lookup preserved for backward compatibility only.
+   * Migrated pages must use searchCustomers() or CustomerService.getCustomers().
    */
   getCustomers(): Observable<MiscCustomer[]> {
     return this.http.get<MiscCustomer[]>(`${this.baseUrl}api/misc/customers`).pipe(
@@ -122,24 +168,54 @@ export class MiscService {
       catchError((err) => {
         this.notificationService.handleApiError('load customer lookups', err, 'Unable to load customer lookups.');
         return of(this.customers());
-      }),
-      shareReplay(1)
+      })
     );
   }
 
   /**
-   * GET /api/misc/customers/{customerId}/cycles
-   * Fetches the registered bicycles specifically associated with the selected customer.
+   * GET /api/misc/customers/{customerId}/cycles (cached per customerId)
    */
-  getCustomerCycles(customerId: string): Observable<CustomerCycleLookup[]> {
+  getCustomerCycles(customerId: string, forceRefresh = false): Observable<CustomerCycleLookup[]> {
     if (!customerId || !customerId.trim()) {
       return of([]);
     }
-    return this.http.get<CustomerCycleLookup[]>(`${this.baseUrl}api/misc/customers/${customerId.trim()}/cycles`);
+    const id = customerId.trim();
+    if (forceRefresh) {
+      this.sessionCache.invalidatePrefix(`misc:customerCycles::${id}`);
+    }
+    return this.sessionCache.getOrFetch('misc:customerCycles', id, () =>
+      this.http.get<CustomerCycleLookup[]>(`${this.baseUrl}api/misc/customers/${id}/cycles`)
+    );
+  }
+
+  invalidateUsers(): void {
+    this.sessionCache.invalidatePrefix('misc:users');
+  }
+
+  invalidateCustomers(): void {
+    this.sessionCache.invalidatePrefix('misc:customersSearch');
+  }
+
+  invalidateCustomerCycles(customerId?: string): void {
+    if (customerId) {
+      this.sessionCache.invalidatePrefix(`misc:customerCycles::${customerId}`);
+    } else {
+      this.sessionCache.invalidatePrefix('misc:customerCycles');
+    }
+  }
+
+  clearAllCaches(): void {
+    this.sessionCache.clearAll();
+    this.roles.set([]);
+    this.users.set([]);
+    this.statuses.set([]);
+    this.priorities.set([]);
+    this.groups.set([]);
+    this.customers.set([]);
   }
 
   /**
-   * Aggregated loader for all lookup data
+   * Legacy aggregated loader preserved for backward compatibility.
    */
   loadAllLookups(): Observable<MiscLookups> {
     this.isLoading.set(true);
@@ -149,20 +225,11 @@ export class MiscService {
       statuses: this.getStatuses(),
       priorities: this.getPriorities(),
       groups: this.getGroups(),
-      customers: this.getCustomers()
+      customers: this.searchCustomers('', 50)
     }).pipe(
-      tap(() => this.isLoading.set(false)),
-      catchError((err) => {
-        this.isLoading.set(false);
-        this.notificationService.handleApiError('load system lookups', err, 'Unable to load option lists. Please try again.');
-        return of({
-          roles: this.roles(),
-          users: this.users(),
-          statuses: this.statuses(),
-          priorities: this.priorities(),
-          groups: this.groups(),
-          customers: this.customers()
-        });
+      tap({
+        next: () => this.isLoading.set(false),
+        error: () => this.isLoading.set(false)
       })
     );
   }

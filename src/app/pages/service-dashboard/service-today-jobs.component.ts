@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { TableModule } from 'primeng/table';
@@ -6,8 +6,7 @@ import { TagModule } from 'primeng/tag';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
-import { TicketService } from '../../services/ticket.service';
-import { TicketResponseDto } from '../../models/api.models';
+import { DashboardTicketDto } from '../../models/api.models';
 import { AuthService } from '../../common/services/auth.service';
 import { PosthogService } from '../../services/posthog.service';
 
@@ -29,12 +28,12 @@ import { PosthogService } from '../../services/posthog.service';
         <div>
           <h3 class="text-lg font-bold text-surface-900 dark:text-surface-0 flex items-center gap-2">
             <i class="pi pi-wrench text-orange-500"></i>
-            Live Workshop Service Tickets
+            Recent Service Tickets
           </h3>
         </div>
         <div class="flex items-center gap-2">
           <span class="text-xs bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-200 px-2.5 py-1 rounded-full font-medium">
-            {{ tickets().length }} Total Tickets
+            Latest {{ tickets().length }}
           </span>
           <p-button
             icon="pi pi-refresh"
@@ -42,19 +41,19 @@ import { PosthogService } from '../../services/posthog.service';
             [text]="true"
             severity="secondary"
             size="small"
-            pTooltip="Refresh Tickets"
-            (click)="refreshTickets()"
-            [loading]="ticketService.isLoading()"
+            pTooltip="Refresh Recent Tickets"
+            (click)="refreshRequested.emit()"
+            [loading]="loading()"
           ></p-button>
         </div>
       </div>
 
       <p-table
         [value]="tickets()"
-        [loading]="ticketService.isLoading()"
+        [loading]="loading()"
         [paginator]="true"
         [rows]="5"
-        [rowsPerPageOptions]="[5, 10, 15, 20]"
+        [rowsPerPageOptions]="[5, 10]"
         [rowHover]="true"
         [responsiveLayout]="'stack'"
         breakpoint="768px"
@@ -90,10 +89,9 @@ import { PosthogService } from '../../services/posthog.service';
               </span>
             </td>
             <td>
-              <div class="text-sm text-surface-800 dark:text-surface-100 line-clamp-1" [pTooltip]="ticket.udF6 || ticket.description || 'General Service'">
-                {{ ticket.udF6 || ticket.description || 'General Service' }}
+              <div class="text-sm text-surface-800 dark:text-surface-100 line-clamp-1" [pTooltip]="ticket.description || 'General Service'">
+                {{ ticket.description || 'General Service' }}
               </div>
-              <div *ngIf="ticket.udF1" class="text-[11px] text-muted-color">Condition: {{ ticket.udF1 }}</div>
             </td>
             <td>
               <div class="flex items-center gap-1.5 text-xs text-surface-700 dark:text-surface-200">
@@ -194,16 +192,10 @@ import { PosthogService } from '../../services/posthog.service';
           </div>
         </div>
 
-        <div *ngIf="selectedTicket.udF6 || selectedTicket.description">
-          <div class="text-xs font-semibold text-muted-color mb-1">Service & Work Scope</div>
+        <div *ngIf="selectedTicket.description">
+          <div class="text-xs font-semibold text-muted-color mb-1">Service &amp; Work Scope</div>
           <div class="p-3 bg-surface-100 dark:bg-surface-800 rounded text-surface-800 dark:text-surface-200">
-            <div class="font-medium">{{ selectedTicket.udF6 || selectedTicket.description }}</div>
-            <p *ngIf="selectedTicket.udF1" class="mt-2 text-xs text-muted-color border-t border-surface-200 dark:border-surface-700 pt-1.5">
-              <strong>Intake Condition:</strong> {{ selectedTicket.udF1 }}
-            </p>
-            <p *ngIf="selectedTicket.udF2" class="mt-1 text-xs text-muted-color">
-              <strong>Defects / Damage:</strong> {{ selectedTicket.udF2 }}
-            </p>
+            <div class="font-medium">{{ selectedTicket.description }}</div>
           </div>
         </div>
 
@@ -234,13 +226,15 @@ import { PosthogService } from '../../services/posthog.service';
   `
 })
 export class ServiceTodayJobsWidget {
-  protected ticketService = inject(TicketService);
   private authService = inject(AuthService);
   private posthogService = inject(PosthogService);
 
-  tickets = this.ticketService.tickets;
+  tickets = input<DashboardTicketDto[]>([]);
+  loading = input<boolean>(false);
+  refreshRequested = output<void>();
+
   ticketDialogVisible = false;
-  selectedTicket: TicketResponseDto | null = null;
+  selectedTicket: DashboardTicketDto | null = null;
 
   trackDashboardNav(menuName: string, destination: string): void {
     this.posthogService.trackMenuClick(
@@ -257,10 +251,6 @@ export class ServiceTodayJobsWidget {
   onManageInServicesClick(): void {
     this.ticketDialogVisible = false;
     this.trackDashboardNav('Manage in Services', '/services');
-  }
-
-  refreshTickets(): void {
-    this.ticketService.getTickets().subscribe();
   }
 
   getStatusSeverity(status?: string | null): 'success' | 'info' | 'warn' | 'danger' | 'secondary' {
@@ -282,7 +272,7 @@ export class ServiceTodayJobsWidget {
     return 'info';
   }
 
-  viewTicketDetails(ticket: TicketResponseDto): void {
+  viewTicketDetails(ticket: DashboardTicketDto): void {
     this.selectedTicket = ticket;
     this.ticketDialogVisible = true;
   }

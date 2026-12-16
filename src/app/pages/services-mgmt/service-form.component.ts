@@ -2,8 +2,8 @@ import { Component, OnInit, OnDestroy, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
-import { Subscription, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { Subject, Subscription, forkJoin, of } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, switchMap, takeUntil } from 'rxjs/operators';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { MultiSelectModule } from 'primeng/multiselect';
@@ -15,6 +15,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { TicketService } from '../../services/ticket.service';
 import { MiscService } from '../../services/misc.service';
 import { CycleService } from '../../services/cycle.service';
+import { CustomerService } from '../../services/customer.service';
 import { FreewheelCatalogService } from '../../services/freewheel-catalog.service';
 import { AppNotificationService } from '../../common/services/notification.service';
 import { AuthService } from '../../common/services/auth.service';
@@ -141,6 +142,8 @@ interface CycleSpecSummary {
                 placeholder="Select Customer (Name or Phone)"
                 [filter]="true"
                 filterBy="label"
+                (onShow)="onCustomerDropdownShow()"
+                (onFilter)="onCustomerFilter($event)"
                 (onChange)="onCustomerChange($event.value)"
                 [loading]="isLoadingCustomers"
                 [disabled]="isEditMode"
@@ -709,6 +712,9 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   protected ticketService = inject(TicketService);
   protected miscService = inject(MiscService);
   protected cycleService = inject(CycleService);
+  private customerService = inject(CustomerService);
+  private destroy$ = new Subject<void>();
+  private customerSearch$ = new Subject<string>();
   protected catalogService = inject(FreewheelCatalogService);
 
   serviceForm!: FormGroup;
@@ -784,14 +790,88 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.initForm();
     this.loadCatalogServices();
+    this.setupCustomerTypeahead();
     this.loadMiscLookups();
     this.checkEditModeAndParams();
   }
 
   ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
     if (this.cycleFetchSubscription) {
       this.cycleFetchSubscription.unsubscribe();
     }
+  }
+
+  private setupCustomerTypeahead(): void {
+    this.customerSearch$
+      .pipe(
+        debounceTime(300),
+        distinctUntilChanged(),
+        switchMap((query) => {
+          this.isLoadingCustomers = true;
+          return this.miscService.searchCustomers(query, 50).pipe(
+            catchError(() => of([] as MiscCustomer[]))
+          );
+        }),
+        takeUntil(this.destroy$)
+      )
+      .subscribe((customers) => {
+        this.isLoadingCustomers = false;
+        const selectedId = this.serviceForm.get('customerId')?.value;
+        const selectedOpt = selectedId ? this.customerOptions.find((o) => o.value === selectedId) : undefined;
+        const nextOpts: { label: string; value: string; data?: MiscCustomer }[] = (customers || []).map((c) => ({
+          label: `${c.name} (${c.phoneNumber || 'No Phone'})`,
+          value: c.id,
+          data: c,
+        }));
+        if (selectedOpt && !nextOpts.some((o) => o.value === selectedOpt.value)) {
+          nextOpts.unshift(selectedOpt);
+        }
+        this.customerOptions = nextOpts;
+      });
+  }
+
+  onCustomerDropdownShow(): void {
+    if (this.customerOptions.length === 0) {
+      this.customerSearch$.next('');
+    }
+  }
+
+  onCustomerFilter(event: { filter?: string }): void {
+    this.customerSearch$.next((event?.filter ?? '').trim());
+  }
+
+  private hydrateSelectedCustomer(customerId: string): void {
+    if (!customerId || this.customerOptions.some((o) => o.value === customerId)) {
+      return;
+    }
+    this.customerService
+      .getCustomerById(customerId)
+      .pipe(catchError(() => of(null)), takeUntil(this.destroy$))
+      .subscribe((cust) => {
+        if (!cust) return;
+        const option = {
+          label: `${cust.name} (${cust.phoneNumber || 'No Phone'})`,
+          value: cust.id,
+          data: {
+            id: cust.id,
+            name: cust.name,
+            phoneNumber: cust.phoneNumber,
+            email: cust.email,
+            address: cust.address,
+          } as MiscCustomer,
+        };
+        if (!this.customerOptions.some((o) => o.value === cust.id)) {
+          this.customerOptions = [option, ...this.customerOptions];
+        }
+        if (!this.isEditMode && !this.serviceForm.get('contactPhone')?.value) {
+          this.serviceForm.patchValue({
+            contactPhone: cust.phoneNumber || '',
+            contactEmail: cust.email || '',
+          });
+        }
+      });
   }
 
   private initForm(): void {
@@ -828,78 +908,65 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   }
 
   private loadMiscLookups(): void {
-    this.isLoadingCustomers = true;
     this.isLoadingAssignees = true;
 
-    this.miscService.loadAllLookups().subscribe({
-      next: (lookups) => {
-        this.isLoadingCustomers = false;
-        this.isLoadingAssignees = false;
+    forkJoin({
+      statuses: this.miscService.getStatuses().pipe(catchError(() => of([] as MiscStatus[]))),
+      priorities: this.miscService.getPriorities().pipe(catchError(() => of([] as MiscPriority[]))),
+      users: this.miscService.getUsers().pipe(catchError(() => of([] as MiscUser[]))),
+    })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (lookups) => {
+          this.isLoadingAssignees = false;
 
-        // 1. Customers
-        if (lookups.customers && lookups.customers.length > 0) {
-          this.customerOptions = lookups.customers.map(c => ({
-            label: `${c.name} (${c.phoneNumber || 'No Phone'})`,
-            value: c.id,
-            data: c
-          }));
-        } else {
-          this.customerOptions = [];
-        }
+          if (lookups.statuses && lookups.statuses.length > 0) {
+            this.statusOptions = lookups.statuses.map(s => ({
+              label: s.name,
+              value: s.id
+            }));
+          } else {
+            this.statusOptions = [];
+          }
+          if (!this.serviceForm.get('statusId')?.value && this.statusOptions.length > 0) {
+            this.serviceForm.patchValue({ statusId: this.statusOptions[0].value });
+          }
 
-        // 2. Statuses
-        if (lookups.statuses && lookups.statuses.length > 0) {
-          this.statusOptions = lookups.statuses.map(s => ({
-            label: s.name,
-            value: s.id
-          }));
-        } else {
-          this.statusOptions = [];
-        }
-        if (!this.serviceForm.get('statusId')?.value && this.statusOptions.length > 0) {
-          this.serviceForm.patchValue({ statusId: this.statusOptions[0].value });
-        }
+          if (lookups.priorities && lookups.priorities.length > 0) {
+            this.priorityOptions = lookups.priorities.map(p => ({
+              label: p.name,
+              value: p.id
+            }));
+          } else {
+            this.priorityOptions = [];
+          }
+          if (!this.serviceForm.get('priorityId')?.value && this.priorityOptions.length > 0) {
+            const medium = this.priorityOptions.find(p => p.label.toLowerCase().includes('medium')) || this.priorityOptions[0];
+            this.serviceForm.patchValue({ priorityId: medium.value });
+          }
 
-        // 3. Priorities
-        if (lookups.priorities && lookups.priorities.length > 0) {
-          this.priorityOptions = lookups.priorities.map(p => ({
-            label: p.name,
-            value: p.id
-          }));
-        } else {
-          this.priorityOptions = [];
-        }
-        if (!this.serviceForm.get('priorityId')?.value && this.priorityOptions.length > 0) {
-          const medium = this.priorityOptions.find(p => p.label.toLowerCase().includes('medium')) || this.priorityOptions[0];
-          this.serviceForm.patchValue({ priorityId: medium.value });
-        }
+          if (lookups.users && lookups.users.length > 0) {
+            this.assigneeOptions = lookups.users.map(u => ({
+              label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email || 'Staff'})`,
+              value: u.id,
+              data: u
+            }));
+          } else {
+            this.assigneeOptions = [];
+          }
+          if (!this.serviceForm.get('assigneeId')?.value && this.assigneeOptions.length > 0) {
+            this.serviceForm.patchValue({ assigneeId: this.assigneeOptions[0].value });
+          }
 
-        // 4. Assignees (Users / Technicians)
-        if (lookups.users && lookups.users.length > 0) {
-          this.assigneeOptions = lookups.users.map(u => ({
-            label: `${(u.firstName ? `${u.firstName} ${u.lastName || ''}`.trim() : u.email)} (${u.email || 'Staff'})`,
-            value: u.id,
-            data: u
-          }));
-        } else {
+          this.processInitialParameters();
+        },
+        error: () => {
+          this.isLoadingAssignees = false;
           this.assigneeOptions = [];
+          this.notificationService.showError('Lookup Notice', 'Unable to retrieve dropdown options from API.');
+          this.processInitialParameters();
         }
-        if (!this.serviceForm.get('assigneeId')?.value && this.assigneeOptions.length > 0) {
-          this.serviceForm.patchValue({ assigneeId: this.assigneeOptions[0].value });
-        }
-
-        // Handle initial query params after lookups are loaded
-        this.processInitialParameters();
-      },
-      error: () => {
-        this.isLoadingCustomers = false;
-        this.isLoadingAssignees = false;
-        this.customerOptions = [];
-        this.assigneeOptions = [];
-        this.notificationService.showError('Lookup Notice', 'Unable to retrieve dropdown options from API.');
-        this.processInitialParameters();
-      }
-    });
+      });
   }
 
   private checkEditModeAndParams(): void {
@@ -923,6 +990,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
       const desc = params['description'];
 
       if (customerId) {
+        this.hydrateSelectedCustomer(customerId);
         this.serviceForm.patchValue({ customerId });
         this.onCustomerChange(customerId, cycleId);
       }
@@ -975,8 +1043,9 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
           this.showMechanicSection = true;
         }
 
-        // Fetch customer cycles to display bicycle details
+        // Hydrate selected customer and fetch customer cycles for bicycle details
         if (ticket.customerId) {
+          this.hydrateSelectedCustomer(ticket.customerId);
           this.fetchCustomerCycles(ticket.customerId, false, ticket.cycleId);
         }
       },

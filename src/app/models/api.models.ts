@@ -379,10 +379,14 @@ export interface Cycle {
   id: string;
   customerId: string;
   customerName: string;
+  brand?: string | null;
   model: string;
+  bicycleType?: string | null;
   serialNumber: string;
   qrToken: string;
+  isActive?: boolean;
   createdAt: string;
+  updatedAt?: string | null;
 }
 
 export interface CreateCycleRequest {
@@ -620,6 +624,42 @@ export interface ServiceHistoryItemDto {
 
 export type PagedServiceHistoryResponse = PagedResult<ServiceHistoryItemDto>;
 
+export type DashboardPreset = 'today' | '7d' | 'month' | 'custom';
+
+export interface DashboardPeriodMetadata {
+  preset: DashboardPreset | string;
+  from: string; // YYYY-MM-DD (Asia/Kolkata)
+  to: string;   // YYYY-MM-DD (Asia/Kolkata)
+  timeZone: string;
+  days: number;
+}
+
+export interface DashboardActivityBucket {
+  date: string; // YYYY-MM-DD (Asia/Kolkata)
+  createdCount: number;
+  completedCount: number;
+}
+
+export interface DashboardIntakeQueueItem {
+  id: string;
+  ticketNumber?: string | null;
+  customerId: string;
+  customerName: string;
+  cycleId: string;
+  brand?: string | null;
+  cycleModel: string;
+  serialNumber?: string | null;
+  statusId: string;
+  status: string;
+  priorityId: string;
+  priority: string;
+  assigneeId?: string | null;
+  assigneeName?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  createdAt: string;
+}
+
 export interface DashboardSummaryResponse {
   role: string;
   totalTickets: number;
@@ -631,6 +671,55 @@ export interface DashboardSummaryResponse {
   totalCustomers: number;
   totalCycles: number;
   pendingTickets: number;
+  openQueueTickets?: number;
+  otherOpenTickets?: number;
+  unexpectedStatusTickets?: number;
+  period?: DashboardPeriodMetadata;
+  activity?: DashboardActivityBucket[];
+  intakeQueue?: DashboardIntakeQueueItem[];
+}
+
+export interface PagedTicketsResponse {
+  items: TicketResponseDto[];
+  totalCount: number;
+  statusCounts: Record<string, number>;
+  page: number;
+  pageSize: number;
+}
+
+export interface TicketQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  statusId?: string;
+  priorityId?: string;
+  serviceCenterId?: string;
+  customerId?: string;
+  cycleId?: string;
+  assigneeId?: string;
+  sortBy?: 'createdAt' | 'updatedAt' | 'status' | 'priority';
+  sortDir?: 'asc' | 'desc';
+}
+
+export interface PagedCyclesResponse {
+  items: Cycle[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface CycleQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  customerId?: string;
+}
+
+export interface UserWorkloadDto {
+  userId: string;
+  activeJobs: number;
+  completedJobs: number;
 }
 
 export interface DashboardTicketDto {
