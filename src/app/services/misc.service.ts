@@ -11,6 +11,7 @@ import {
   MiscPriority,
   MiscGroup,
   MiscCustomer,
+  MiscLookupItem,
   CustomerCycleLookup
 } from '../models/api.models';
 
@@ -212,6 +213,26 @@ export class MiscService {
     this.priorities.set([]);
     this.groups.set([]);
     this.customers.set([]);
+  }
+
+  getParts(): Observable<MiscLookupItem[]> {
+    return this.sessionCache.getOrFetch('misc:parts', 'all', () =>
+      this.http.get<MiscLookupItem[]>(`${this.configService.apiUrl}api/misc/parts`)
+    );
+  }
+
+  getServices(): Observable<MiscLookupItem[]> {
+    return this.sessionCache.getOrFetch('misc:services', 'all', () =>
+      this.http.get<MiscLookupItem[]>(`${this.configService.apiUrl}api/misc/services`)
+    );
+  }
+
+  invalidateParts(): void {
+    this.sessionCache.invalidatePrefix('misc:parts');
+  }
+
+  invalidateServices(): void {
+    this.sessionCache.invalidatePrefix('misc:services');
   }
 
   /**

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Observable, catchError, finalize, of, shareReplay, tap, throwError } from 'rxjs';
+import { EMPTY, Observable, catchError, finalize, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
 
 interface CacheEntry<T> {
   value: T;
@@ -9,6 +9,7 @@ interface CacheEntry<T> {
 interface InFlightEntry<T> {
   obs$: Observable<T>;
   generation: number;
+  valid: boolean;
 }
 
 @Injectable({
@@ -22,11 +23,16 @@ export class SessionCacheService {
   private dirtyFlags = new Set<string>();
 
   /**
-   * Updates the active identity/role/facility scope.
+   * Updates the active identity/role/facility/permission scope.
    * Clears all cached entries synchronously if the scope changes.
    */
-  setScope(userId?: string | null, role?: string | null, facility?: string | null): void {
-    const nextScope = `${userId || 'anon'}:${(role || 'none').toLowerCase()}:${facility || 'default'}`;
+  setScope(
+    userId?: string | null,
+    role?: string | null,
+    facility?: string | null,
+    permissionsKey?: string | null
+  ): void {
+    const nextScope = `${userId || 'anon'}:${(role || 'none').toLowerCase()}:${facility || 'default'}:${permissionsKey || 'default'}`;
     if (nextScope !== this.scopeKey) {
       this.clearAll();
       this.scopeKey = nextScope;
@@ -65,14 +71,26 @@ export class SessionCacheService {
     }
 
     const active = this.inFlight.get(fullKey) as InFlightEntry<T> | undefined;
-    if (active && active.generation === currentGen) {
+    if (active && active.valid && active.generation === currentGen) {
       return active.obs$;
     }
 
     const requestGen = currentGen;
+    const entry: InFlightEntry<T> = {
+      obs$: EMPTY,
+      generation: requestGen,
+      valid: true,
+    };
+
     const obs$ = fetcher().pipe(
+      switchMap((val) => {
+        if (!entry.valid || this.generation !== requestGen) {
+          return EMPTY;
+        }
+        return of(val);
+      }),
       tap((val) => {
-        if (this.generation === requestGen) {
+        if (entry.valid && this.generation === requestGen) {
           if (options?.maxEntries && options.maxEntries > 0) {
             this.evictOldestInNamespace(namespace, options.maxEntries - 1);
           }
@@ -80,20 +98,21 @@ export class SessionCacheService {
         }
       }),
       catchError((err) => {
-        if (this.inFlight.get(fullKey)?.generation === requestGen) {
+        if (this.inFlight.get(fullKey) === entry) {
           this.inFlight.delete(fullKey);
         }
         return throwError(() => err);
       }),
       finalize(() => {
-        if (this.inFlight.get(fullKey)?.generation === requestGen) {
+        if (this.inFlight.get(fullKey) === entry) {
           this.inFlight.delete(fullKey);
         }
       }),
       shareReplay(1)
     );
 
-    this.inFlight.set(fullKey, { obs$, generation: requestGen });
+    entry.obs$ = obs$;
+    this.inFlight.set(fullKey, entry);
     return obs$;
   }
 
@@ -104,8 +123,9 @@ export class SessionCacheService {
         this.cache.delete(k);
       }
     }
-    for (const k of Array.from(this.inFlight.keys())) {
+    for (const [k, entry] of Array.from(this.inFlight.entries())) {
       if (k.startsWith(target)) {
+        entry.valid = false;
         this.inFlight.delete(k);
       }
     }
@@ -129,6 +149,9 @@ export class SessionCacheService {
 
   clearAll(): void {
     this.generation++;
+    for (const entry of this.inFlight.values()) {
+      entry.valid = false;
+    }
     this.cache.clear();
     this.inFlight.clear();
     this.dirtyFlags.clear();

@@ -36,7 +36,7 @@ import { AppTopbar } from './app.topbar';
       flex-direction: column;
       min-height: 100vh;
       justify-content: space-between;
-      padding: 5.5rem 1.5rem 1.5rem 1.5rem;
+      padding: calc(68px + 1.25rem) 1.5rem 1.5rem 1.5rem;
       width: 100%;
       box-sizing: border-box;
       margin-left: 0 !important;
@@ -49,7 +49,7 @@ import { AppTopbar } from './app.topbar';
     }
     @media (max-width: 768px) {
       .layout-main-container {
-        padding: 5rem 1rem 1rem 1rem;
+        padding: calc(68px + 1rem) 1rem 1rem 1rem;
       }
     }
   `]

@@ -656,11 +656,9 @@ export class AdminLoginComponent implements OnInit, OnDestroy {
         next: (response) => {
           this.isLoading = false;
           this.cdr.markForCheck();
-          const isAdmiinTeam = response.user.groups?.some(
-            (x: any) => x.name === 'Admin Team'
-          );
+          const isAdmiinTeam = response.user.role ?? 'admin';
 
-          console.log(isAdmiinTeam, "hi")
+          console.log(isAdmiinTeam ,response, "hi")
           if (isAdmiinTeam) {
             const target = this.returnUrl || '/dashboard';
             this.router.navigateByUrl(target);

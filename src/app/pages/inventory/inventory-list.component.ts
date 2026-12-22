@@ -1,15 +1,18 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
+import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
-import { TooltipModule } from 'primeng/tooltip';
+import { DialogModule } from 'primeng/dialog';
+import { PaginatorModule } from 'primeng/paginator';
+import { AuthService } from '../../common/services/auth.service';
 import { AppNotificationService } from '../../common/services/notification.service';
-import { CycleDataService } from '../../services/cycle-data.service';
-import { InventoryItem } from '../../models/cycle-management.models';
+import { InventoryDetailDto, InventoryItemDto, InventorySummaryDto } from '../../models/api.models';
+import { InventoryService } from '../../services/inventory.service';
 
 @Component({
   selector: 'app-inventory-list',
@@ -20,101 +23,355 @@ import { InventoryItem } from '../../models/cycle-management.models';
     TableModule,
     ButtonModule,
     InputTextModule,
+    InputNumberModule,
     SelectModule,
     TagModule,
-    TooltipModule
+    DialogModule,
+    PaginatorModule,
   ],
   template: `
-    <div class="flex flex-col gap-6">
-      <!-- Header -->
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-surface-0 dark:bg-surface-900 p-6 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm">
+    <div class="flex flex-col gap-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-surface-0 dark:bg-surface-900 p-5 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm">
         <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0 tracking-tight">Workshop Inventory & Parts</h1>
-            <span class="text-xs px-2.5 py-1 rounded-full font-semibold bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300">
-              {{ dataService.inventory().length }} SKUs
-            </span>
-          </div>
-          <p class="text-sm text-muted-color mt-1">Manage workshop spare parts, oils, brake pads, chains and consumables.</p>
+          <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0 tracking-tight">Workshop Inventory</h1>
+          <p class="text-sm text-muted-color mt-1">Live stock levels, low-stock alerts, and moving weighted average valuation.</p>
         </div>
       </div>
 
-      <!-- Inventory Table -->
+      @if (summary(); as s) {
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-4 rounded-xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-700">
+            <div class="text-xs text-muted-color">Active SKUs</div>
+            <div class="text-xl font-bold mt-1">{{ s.totalSkus }}</div>
+          </div>
+          <div class="p-4 rounded-xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-700">
+            <div class="text-xs text-muted-color">Low Stock Alerts</div>
+            <div class="text-xl font-bold text-orange-600 mt-1">{{ s.lowStockCount }}</div>
+          </div>
+          <div class="p-4 rounded-xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-700">
+            <div class="text-xs text-muted-color">Out of Stock</div>
+            <div class="text-xl font-bold text-red-600 mt-1">{{ s.outOfStockCount }}</div>
+          </div>
+          @if (authService.isAdmin()) {
+            <div class="p-4 rounded-xl bg-surface-0 dark:bg-surface-900 border border-surface-200 dark:border-surface-700">
+              <div class="text-xs text-muted-color">Inventory Value</div>
+              <div class="text-xl font-bold font-mono mt-1">
+                @if (s.profitReportingBlocked) {
+                  Unknown
+                } @else {
+                  ₹{{ (s.totalInventoryValue ?? 0) | number:'1.2-2' }}
+                }
+              </div>
+            </div>
+          }
+        </div>
+
+        @if (s.profitReportingBlocked) {
+          <div class="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-sm">
+            <strong>Unknown Valuation Warning:</strong> {{ s.unknownValuationCount }} inventory item(s) lack verified historical purchase cost. Authoritative profit reporting is blocked until valuation is established.
+          </div>
+        }
+      }
+
+      <div class="bg-surface-0 dark:bg-surface-900 p-4 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+        <input
+          type="text"
+          pInputText
+          [(ngModel)]="searchTerm"
+          (ngModelChange)="onFilterChange()"
+          placeholder="Search part name or SKU..."
+          aria-label="Search inventory"
+          class="flex-1"
+        />
+        <p-select
+          [options]="stockFilterOptions"
+          [(ngModel)]="selectedStockStatus"
+          (ngModelChange)="onFilterChange()"
+          optionLabel="label"
+          optionValue="value"
+          appendTo="body"
+          ariaLabel="Filter by stock alert"
+          styleClass="w-full sm:w-48"
+        />
+      </div>
+
+      @if (errorMessage()) {
+        <div class="p-4 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm">
+          {{ errorMessage() }}
+        </div>
+      }
+
       <div class="card p-0 shadow-sm border border-surface-200 dark:border-surface-700 overflow-hidden">
         <p-table
-          [value]="filteredInventory"
-          [paginator]="true"
-          [rows]="10"
-          [rowsPerPageOptions]="[5, 10, 15, 20]"
+          [value]="items()"
+          [loading]="loading()"
           [rowHover]="true"
           responsiveLayout="scroll"
           styleClass="p-datatable-sm"
         >
           <ng-template #header>
             <tr>
-              <th style="min-width: 9rem">SKU</th>
-              <th style="min-width: 14rem">Part / Item Name</th>
-              <th style="min-width: 10rem">Category</th>
-              <th style="min-width: 7rem" class="text-center">Stock Level</th>
-              <th style="min-width: 7rem" class="text-center">Reorder Lvl</th>
-              <th style="min-width: 7.5rem">Unit Price</th>
-              <th style="min-width: 12rem">Supplier</th>
-              <th style="min-width: 8rem">Status</th>
-              <th style="min-width: 6rem" class="text-center">Quick Action</th>
+              <th>Part Name</th>
+              <th>Service Centre</th>
+              <th class="text-center">On Hand</th>
+              <th class="text-center">Reserved</th>
+              <th class="text-center">Available</th>
+              <th class="text-center">Threshold</th>
+              <th>Alert</th>
+              <th>Selling Price</th>
+              @if (authService.isAdmin()) {
+                <th>WAC</th>
+                <th>Stock Value</th>
+                <th>Valuation</th>
+              }
+              <th class="text-right">Actions</th>
             </tr>
           </ng-template>
-
           <ng-template #body let-item>
             <tr>
-              <td><span class="font-mono text-xs font-bold text-primary">{{ item.sku }}</span></td>
               <td>
-                <div class="font-semibold text-xs text-surface-900 dark:text-surface-0">{{ item.name }}</div>
-                <div class="text-[11px] text-muted-color">Restocked: {{ item.lastRestocked }}</div>
+                <div class="font-semibold">{{ item.productName }}</div>
+                @if (item.sku) {
+                  <div class="text-xs font-mono text-muted-color">{{ item.sku }}</div>
+                }
               </td>
-              <td><span class="text-xs px-2 py-0.5 rounded bg-surface-100 dark:bg-surface-800 font-medium">{{ item.category }}</span></td>
-              <td class="text-center">
-                <span class="font-bold text-xs" [ngClass]="item.stock <= item.reorderLevel ? 'text-red-500 font-mono' : 'text-surface-800 dark:text-surface-200'">
-                  {{ item.stock }}
-                </span>
-              </td>
-              <td class="text-center"><span class="text-xs text-muted-color font-mono">{{ item.reorderLevel }}</span></td>
-              <td><span class="font-bold text-xs text-surface-900 dark:text-surface-0 font-mono">\${{ item.unitPrice | number:'1.2-2' }}</span></td>
-              <td><span class="text-xs text-muted-color">{{ item.supplier }}</span></td>
+              <td class="text-xs">{{ item.serviceCenterName }}</td>
+              <td class="text-center font-mono font-bold">{{ item.quantityOnHand }}</td>
+              <td class="text-center font-mono text-amber-600 dark:text-amber-400">{{ item.reservedQuantity ?? 0 }}</td>
+              <td class="text-center font-mono font-semibold text-emerald-600 dark:text-emerald-400">{{ item.availableQuantity ?? (item.quantityOnHand - (item.reservedQuantity ?? 0)) }}</td>
+              <td class="text-center font-mono text-xs">{{ item.reorderThreshold }}</td>
               <td>
-                <p-tag [value]="item.status" [severity]="item.status === 'In Stock' ? 'success' : 'danger'" [rounded]="true" styleClass="text-xs"></p-tag>
+                <p-tag
+                  [value]="item.stockAlertStatus === 'OutOfStock' ? 'Out of Stock' : item.stockAlertStatus === 'LowStock' ? 'Low Stock' : 'In Stock'"
+                  [severity]="item.stockAlertStatus === 'OutOfStock' ? 'danger' : item.stockAlertStatus === 'LowStock' ? 'warn' : 'success'"
+                  [rounded]="true"
+                />
               </td>
-              <td class="text-center">
-                <p-button icon="pi pi-plus" [rounded]="true" [text]="true" size="small" pTooltip="Quick Restock +10" (click)="restock(item)"></p-button>
+              <td class="font-mono text-xs">₹{{ item.sellingPrice | number:'1.2-2' }}</td>
+              @if (authService.isAdmin()) {
+                <td class="font-mono text-xs">
+                  {{ item.averageUnitCost !== null && item.averageUnitCost !== undefined ? ('₹' + (item.averageUnitCost | number:'1.2-4')) : 'Unknown' }}
+                </td>
+                <td class="font-mono text-xs">
+                  {{ item.totalInventoryValue !== null && item.totalInventoryValue !== undefined ? ('₹' + (item.totalInventoryValue | number:'1.2-2')) : 'Unknown' }}
+                </td>
+                <td>
+                  <p-tag
+                    [value]="item.valuationStatus"
+                    [severity]="item.valuationStatus === 'Known' ? 'success' : item.valuationStatus === 'Unknown' ? 'danger' : 'secondary'"
+                    [rounded]="true"
+                  />
+                </td>
+              }
+              <td class="text-right">
+                <div class="flex justify-end gap-1">
+                  <p-button
+                    icon="pi pi-history"
+                    [text]="true"
+                    [rounded]="true"
+                    size="small"
+                    ariaLabel="View stock ledger"
+                    (click)="openDetail(item.id)"
+                  />
+                  @if (authService.isAdmin()) {
+                    <p-button
+                      icon="pi pi-sliders-h"
+                      [text]="true"
+                      [rounded]="true"
+                      size="small"
+                      ariaLabel="Edit reorder threshold"
+                      (click)="openThresholdDialog(item)"
+                    />
+                  }
+                </div>
               </td>
             </tr>
           </ng-template>
-
           <ng-template #emptymessage>
             <tr>
-              <td colspan="9" class="text-center p-8 text-muted-color">
-                <i class="pi pi-box text-4xl mb-3 block text-surface-400"></i>
-                <div class="font-medium text-surface-700 dark:text-surface-300">No inventory items recorded.</div>
+              <td [attr.colspan]="authService.isAdmin() ? 10 : 7" class="text-center p-8 text-muted-color">
+                No inventory records found.
               </td>
             </tr>
           </ng-template>
         </p-table>
+
+        <p-paginator
+          [rows]="pageSize()"
+          [totalRecords]="totalCount()"
+          [first]="(page() - 1) * pageSize()"
+          [rowsPerPageOptions]="[10, 20, 50]"
+          (onPageChange)="onPageChange($event)"
+        />
       </div>
+
+      <p-dialog
+        header="Configure Low-Stock Threshold"
+        [(visible)]="thresholdDialogVisible"
+        [modal]="true"
+        [style]="{ width: 'min(95vw, 26rem)', maxHeight: '90dvh' }"
+      >
+        @if (selectedItem(); as item) {
+          <div class="flex flex-col gap-3 pt-2">
+            <div class="text-sm font-medium">{{ item.productName }} ({{ item.serviceCenterName }})</div>
+            <div class="flex flex-col gap-1.5">
+              <label for="reorder-threshold" class="text-sm">Reorder Threshold *</label>
+              <p-inputNumber inputId="reorder-threshold" [(ngModel)]="editThreshold" [min]="0" [max]="1000000" />
+            </div>
+          </div>
+        }
+        <ng-template #footer>
+          <div class="flex justify-end gap-2">
+            <p-button label="Cancel" severity="secondary" [text]="true" (click)="thresholdDialogVisible = false" />
+            <p-button [label]="savingThreshold() ? 'Saving...' : 'Save'" [disabled]="savingThreshold()" (click)="saveThreshold()" />
+          </div>
+        </ng-template>
+      </p-dialog>
+
+      <p-dialog
+        header="Inventory Ledger"
+        [(visible)]="detailDialogVisible"
+        [modal]="true"
+        [style]="{ width: 'min(95vw, 48rem)', maxHeight: '90dvh' }"
+        contentStyleClass="overflow-y-auto"
+      >
+        @if (detail(); as d) {
+          <div class="flex flex-col gap-4 text-sm">
+            <div class="font-semibold">{{ d.productName }} — On Hand: {{ d.quantityOnHand }}</div>
+            <p-table [value]="d.recentTransactions" styleClass="p-datatable-sm">
+              <ng-template #header>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Change</th>
+                  <th>After</th>
+                  <th>Reference</th>
+                  @if (authService.isAdmin()) {
+                    <th>Unit Cost</th>
+                  }
+                </tr>
+              </ng-template>
+              <ng-template #body let-tx>
+                <tr>
+                  <td class="text-xs">{{ tx.createdAt | date:'short' }}</td>
+                  <td>{{ tx.transactionType }}</td>
+                  <td class="font-mono">{{ tx.quantityChange > 0 ? '+' + tx.quantityChange : tx.quantityChange }}</td>
+                  <td class="font-mono">{{ tx.quantityAfter }}</td>
+                  <td class="font-mono text-xs">{{ tx.referenceNumber || '—' }}</td>
+                  @if (authService.isAdmin()) {
+                    <td class="font-mono text-xs">{{ tx.unitCost !== null && tx.unitCost !== undefined ? ('₹' + (tx.unitCost | number:'1.2-4')) : '—' }}</td>
+                  }
+                </tr>
+              </ng-template>
+            </p-table>
+          </div>
+        }
+      </p-dialog>
     </div>
-  `
+  `,
 })
 export class InventoryListComponent implements OnInit {
-  protected dataService = inject(CycleDataService);
-  private notificationService = inject(AppNotificationService);
+  authService = inject(AuthService);
+  private inventoryService = inject(InventoryService);
+  private notify = inject(AppNotificationService);
 
-  ngOnInit(): void {}
+  items = signal<InventoryItemDto[]>([]);
+  summary = signal<InventorySummaryDto | null>(null);
+  totalCount = signal(0);
+  page = signal(1);
+  pageSize = signal(20);
+  loading = signal(false);
+  errorMessage = signal<string | null>(null);
 
-  get filteredInventory(): InventoryItem[] {
-    return this.dataService.inventory();
+  searchTerm = '';
+  selectedStockStatus: 'all' | 'low' | 'out' | 'in' = 'all';
+  stockFilterOptions = [
+    { label: 'All Stock', value: 'all' },
+    { label: 'Low Stock', value: 'low' },
+    { label: 'Out of Stock', value: 'out' },
+    { label: 'In Stock', value: 'in' },
+  ];
+
+  thresholdDialogVisible = false;
+  selectedItem = signal<InventoryItemDto | null>(null);
+  editThreshold = 5;
+  savingThreshold = signal(false);
+
+  detailDialogVisible = false;
+  detail = signal<InventoryDetailDto | null>(null);
+
+  ngOnInit(): void {
+    this.loadInventory();
   }
 
-  restock(item: InventoryItem): void {
-    item.stock += 10;
-    item.status = 'In Stock';
-    this.notificationService.showApiSuccess('UPDATE', 'Inventory', `Added 10 units to ${item.name}.`);
+  loadInventory(): void {
+    this.loading.set(true);
+    this.errorMessage.set(null);
+    this.inventoryService
+      .getInventoryPaged({
+        page: this.page(),
+        pageSize: this.pageSize(),
+        search: this.searchTerm,
+        stockStatus: this.selectedStockStatus,
+      })
+      .subscribe({
+        next: (res) => {
+          this.items.set(res.items);
+          this.summary.set(res.summary);
+          this.totalCount.set(res.totalCount);
+          this.loading.set(false);
+        },
+        error: (err) => {
+          this.errorMessage.set(err?.error?.detail || err?.error?.message || 'Failed to load inventory.');
+          this.loading.set(false);
+        },
+      });
+  }
+
+  onFilterChange(): void {
+    this.page.set(1);
+    this.loadInventory();
+  }
+
+  onPageChange(event: { page?: number; rows?: number }): void {
+    this.page.set((event.page ?? 0) + 1);
+    this.pageSize.set(event.rows ?? 20);
+    this.loadInventory();
+  }
+
+  openThresholdDialog(item: InventoryItemDto): void {
+    this.selectedItem.set(item);
+    this.editThreshold = item.reorderThreshold;
+    this.thresholdDialogVisible = true;
+  }
+
+  saveThreshold(): void {
+    const item = this.selectedItem();
+    if (!item || this.savingThreshold()) return;
+    this.savingThreshold.set(true);
+    this.inventoryService.updateThreshold(item.id, this.editThreshold).subscribe({
+      next: () => {
+        this.savingThreshold.set(false);
+        this.thresholdDialogVisible = false;
+        this.notify.showSuccess('Success', 'Reorder threshold updated.');
+        this.loadInventory();
+      },
+      error: (err) => {
+        this.savingThreshold.set(false);
+        this.notify.showError('Error', err?.error?.detail || err?.error?.message || 'Failed to update threshold.');
+      },
+    });
+  }
+
+  openDetail(id: string): void {
+    this.inventoryService.getInventoryDetail(id).subscribe({
+      next: (d) => {
+        this.detail.set(d);
+        this.detailDialogVisible = true;
+      },
+      error: (err) => {
+        this.notify.showError('Error', err?.error?.detail || err?.error?.message || 'Failed to load inventory ledger.');
+      },
+    });
   }
 }

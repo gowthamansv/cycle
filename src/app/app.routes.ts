@@ -14,6 +14,9 @@ import { AdminLoginComponent } from './pages/auth/admin-login.component';
 import { NotFoundComponent } from './pages/notfound/notfound';
 import { adminGuard } from './common/guards/admin.guard';
 import { authGuard } from './common/guards/auth.guard';
+import { billingGuard } from './common/guards/billing.guard';
+import { customerGuard } from './common/guards/customer.guard';
+import { workshopManagerGuard } from './common/guards/workshop-manager.guard';
 import { Documentation } from './pages/documentation/documentation';
 import { Crud } from './pages/crud/crud';
 import { Empty } from './pages/empty/empty';
@@ -55,6 +58,17 @@ export const routes: Routes = [
   { path: 'auth/login', component: AdminLoginComponent },
   { path: 'auth/access', component: Access, title: 'Access Denied' },
   { path: 'auth/error', component: Error, title: 'System Error' },
+  {
+    path: 'portal/login',
+    loadComponent: () => import('./pages/portal/portal-login.component').then((m) => m.PortalLoginComponent),
+    title: 'Customer Portal Login | Freewheel Factory'
+  },
+  {
+    path: 'portal',
+    loadComponent: () => import('./pages/portal/portal-dashboard.component').then((m) => m.PortalDashboardComponent),
+    canActivate: [customerGuard],
+    title: 'Customer Portal | Freewheel Factory'
+  },
 
   // Bicycle Service Management Routes (Base Protected by AuthGuard)
   {
@@ -62,17 +76,17 @@ export const routes: Routes = [
     component: AppLayout,
     canActivate: [authGuard],
     children: [
-      // Primary Operational Dashboard (Admin Only)
-      { path: '', component: ServiceDashboardComponent, canActivate: [adminGuard], title: 'Dashboard | Cycle Service Center' },
-      { path: 'admin', component: ServiceDashboardComponent, canActivate: [adminGuard], title: 'Admin Workspace | Cycle Service Center' },
-      { path: 'dashboard', component: ServiceDashboardComponent, canActivate: [adminGuard], title: 'Dashboard | Cycle Service Center' },
+      // Primary Operational Dashboard (Admin & Manager)
+      { path: '', component: ServiceDashboardComponent, canActivate: [workshopManagerGuard], title: 'Dashboard | Cycle Service Center' },
+      { path: 'admin', component: ServiceDashboardComponent, canActivate: [workshopManagerGuard], title: 'Admin Workspace | Cycle Service Center' },
+      { path: 'dashboard', component: ServiceDashboardComponent, canActivate: [workshopManagerGuard], title: 'Dashboard | Cycle Service Center' },
 
       // Services (Accessible to both Admin and User)
       { path: 'services', component: ServicesListComponent, title: 'Services | Cycle Service Center' },
       { path: 'services/new', component: ServiceFormComponent, title: 'Create Service Ticket | Cycle Service Center' },
       { path: 'services/create', component: ServiceFormComponent, title: 'Create Service Ticket | Cycle Service Center' },
-      { path: 'services/:id/edit', component: ServiceFormComponent, title: 'Edit Service Ticket | Cycle Service Center' },
-      { path: 'services/edit/:id', component: ServiceFormComponent, title: 'Edit Service Ticket | Cycle Service Center' },
+      { path: 'services/:id/edit', component: ServiceFormComponent, canActivate: [workshopManagerGuard], title: 'Edit Service Ticket | Cycle Service Center' },
+      { path: 'services/edit/:id', component: ServiceFormComponent, canActivate: [workshopManagerGuard], title: 'Edit Service Ticket | Cycle Service Center' },
 
       // Appointments (Admin Only)
       // { path: 'appointments', component: AppointmentsListComponent, canActivate: [adminGuard], title: 'Appointments | Cycle Service Center' },
@@ -97,6 +111,52 @@ export const routes: Routes = [
       // Technicians (Admin Only)
       { path: 'technicians', component: TechniciansListComponent, canActivate: [adminGuard], title: 'Technicians | Cycle Service Center' },
       { path: 'technicians/:id', component: TechnicianDetailComponent, canActivate: [adminGuard], title: 'Technician Profile | Cycle Service Center' },
+
+      // Catalogue Management (Admin Only route guard per Phase 10 spec; Manager add-only on POST /api/parts API)
+      {
+        path: 'catalogue/parts',
+        loadComponent: () => import('./pages/catalogue/parts-catalogue.component').then((m) => m.PartsCatalogueComponent),
+        canActivate: [adminGuard],
+        title: 'Parts Inventory Catalogue | Cycle Service Center'
+      },
+      {
+        path: 'catalogue/services',
+        loadComponent: () => import('./pages/catalogue/services-catalogue.component').then((m) => m.ServicesCatalogueComponent),
+        canActivate: [adminGuard],
+        title: 'Service Catalogue | Cycle Service Center'
+      },
+
+      // Purchases, Suppliers & Live Inventory (Phase 11)
+      {
+        path: 'suppliers',
+        loadComponent: () => import('./pages/suppliers/suppliers-list.component').then((m) => m.SuppliersListComponent),
+        canActivate: [adminGuard],
+        title: 'Suppliers | Cycle Service Center'
+      },
+      {
+        path: 'purchases',
+        loadComponent: () => import('./pages/purchases/purchases-list.component').then((m) => m.PurchasesListComponent),
+        canActivate: [adminGuard],
+        title: 'Purchases | Cycle Service Center'
+      },
+      {
+        path: 'inventory',
+        loadComponent: () => import('./pages/inventory/inventory-list.component').then((m) => m.InventoryListComponent),
+        title: 'Workshop Inventory | Cycle Service Center'
+      },
+      {
+        path: 'billing',
+        loadComponent: () => import('./pages/payments/payments-list.component').then((m) => m.PaymentsListComponent),
+        canActivate: [billingGuard],
+        title: 'Workshop Billing & Invoices | Cycle Service Center'
+      },
+      { path: 'payments', redirectTo: 'billing', pathMatch: 'full' },
+      {
+        path: 'accounts',
+        loadComponent: () => import('./pages/accounts/accounts-dashboard.component').then((m) => m.AccountsDashboardComponent),
+        canActivate: [adminGuard],
+        title: 'Accounts, Finance & GST | Cycle Service Center'
+      },
 
       // Settings (Role-aware for both Admin and User)
       // { path: 'settings', component: WorkshopSettingsComponent, title: 'Settings | Cycle Service Center' },

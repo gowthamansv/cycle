@@ -3,16 +3,24 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { ClientPortalService } from '../../services/client-portal.service';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
+  const clientPortal = inject(ClientPortalService);
   const router = inject(Router);
 
-  // Determine active token
-  const token = authService.token();
+  const isClientEndpoint = req.url.includes('/api/client/');
+  const isClientPublicAuth =
+    req.url.includes('/api/client/auth/request-otp') ||
+    req.url.includes('/api/client/auth/verify-otp');
+
+  // Strict token isolation: customer endpoints only receive customer token; staff endpoints only receive staff token
+  const token = isClientEndpoint ? clientPortal.token() : authService.token();
   let headers = req.headers;
 
   const isPublicAuthEndpoint =
+    isClientPublicAuth ||
     req.url.includes('/auth/login') ||
     req.url.includes('/api/auth/login') ||
     req.url.includes('/api/auth/forgot-password') ||

@@ -11,6 +11,7 @@ import { MiscService } from './misc.service';
 import { DashboardService } from './dashboard.service';
 import { TicketService } from './ticket.service';
 import { CycleService } from './cycle.service';
+import { CustomerService } from './customer.service';
 import { UserService } from './user.service';
 import { ServiceDashboardComponent } from '../pages/service-dashboard/service-dashboard.component';
 
@@ -279,5 +280,122 @@ describe('Phase 09.4 Optimization, Session Caching & Paged Contracts', () => {
       activity: [],
       intakeQueue: [],
     });
+  });
+
+  it('SessionCacheService: same-key replacement race prevents stale response and stale finalize from corrupting newer entry', () => {
+    const req1$ = new Subject<string>();
+    const req2$ = new Subject<string>();
+    const sub1Values: string[] = [];
+    const sub2Values: string[] = [];
+
+    sessionCache.getOrFetch('users:directory', 'all', () => req1$.asObservable()).subscribe((v) => sub1Values.push(v));
+
+    // Invalidate while req1 is still in-flight, then start req2 for the exact same key
+    sessionCache.invalidatePrefix('users:directory');
+    sessionCache.getOrFetch('users:directory', 'all', () => req2$.asObservable()).subscribe((v) => sub2Values.push(v));
+
+    // Stale req1 completes BEFORE req2: must NOT emit or populate cache, and finalize must NOT evict req2 in-flight
+    req1$.next('stale-1');
+    req1$.complete();
+    expect(sub1Values).toEqual([]);
+
+    // Concurrent subscriber for same key while req2 is still pending must coalesce onto req2 (0 new fetches)
+    let req3Started = false;
+    sessionCache.getOrFetch('users:directory', 'all', () => {
+      req3Started = true;
+      return of('unexpected-3');
+    }).subscribe((v) => sub2Values.push(v));
+    expect(req3Started).toBe(false);
+
+    req2$.next('fresh-2');
+    req2$.complete();
+    expect(sub2Values).toEqual(['fresh-2', 'fresh-2']);
+
+    // Cache now holds 'fresh-2'
+    let cached = '';
+    sessionCache.getOrFetch('users:directory', 'all', () => of('unexpected-4')).subscribe((v) => (cached = v));
+    expect(cached).toBe('fresh-2');
+  });
+
+  it('SessionCacheService: isolates facility/centre & permission scopes and suppresses stale post-logout emission', () => {
+    const inFlight$ = new Subject<string>();
+    const oldSubValues: string[] = [];
+    sessionCache.getOrFetch('misc:users', 'all', () => inFlight$.asObservable()).subscribe((v) => oldSubValues.push(v));
+
+    // Switch centre / permissions -> clears cache & invalidates in-flight
+    sessionCache.setScope('admin-1', 'admin', 'SECONDARY', 'perm-v2');
+    inFlight$.next('main-center-users');
+    inFlight$.complete();
+    expect(oldSubValues).toEqual([]);
+
+    let fetches = 0;
+    sessionCache.getOrFetch('misc:users', 'all', () => {
+      fetches++;
+      return of('secondary-center-users');
+    }).subscribe();
+    expect(fetches).toBe(1);
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('MiscService: enforces LRU=25 eviction for bounded customer search queries', () => {
+    for (let i = 1; i <= 26; i++) {
+      miscService.searchCustomers(`q${i}`, 50).subscribe();
+      httpMock.expectOne(`http://localhost:5288/api/misc/customers?search=q${i}&limit=50`).flush([]);
+    }
+
+    // q2..q26 remain cached (0 HTTP)
+    miscService.searchCustomers('q26', 50).subscribe();
+    httpMock.expectNone('http://localhost:5288/api/misc/customers?search=q26&limit=50');
+
+    // q1 was evicted as oldest -> re-fetches
+    miscService.searchCustomers('q1', 50).subscribe();
+    httpMock.expectOne('http://localhost:5288/api/misc/customers?search=q1&limit=50').flush([]);
+  });
+
+  it('Mutations: failed mutations do not invalidate cache; successful customer/cycle/user mutations invalidate targeted prefixes only', () => {
+    const customerService = TestBed.inject(CustomerService);
+
+    // Prime caches
+    miscService.searchCustomers('abc', 50).subscribe();
+    httpMock.expectOne('http://localhost:5288/api/misc/customers?search=abc&limit=50').flush([]);
+    userService.getUsers().subscribe();
+    httpMock.expectOne('http://localhost:5288/api/users').flush([]);
+    userService.getWorkload().subscribe();
+    httpMock.expectOne('http://localhost:5288/api/users/workload').flush([]);
+
+    // Failed user create must NOT invalidate users:directory or users:workload
+    userService.createUser({
+      firstName: 'Fail',
+      lastName: 'User',
+      email: 'fail@example.com',
+      phoneNumber: '+919999999999',
+      roleIds: ['r1'],
+    } as never).subscribe({ error: () => {} });
+    httpMock.expectOne('http://localhost:5288/api/users').flush({ message: 'Conflict' }, { status: 409, statusText: 'Conflict' });
+
+    userService.getUsers().subscribe();
+    userService.getWorkload().subscribe();
+    httpMock.expectNone('http://localhost:5288/api/users');
+    httpMock.expectNone('http://localhost:5288/api/users/workload');
+
+    // Successful customer update invalidates misc:customersSearch and marks dashboard dirty, leaving users untouched
+    customerService.updateCustomer('cust-1', { name: 'Updated', phoneNumber: '+919999999999' } as never).subscribe();
+    httpMock.expectOne('http://localhost:5288/api/customers/cust-1').flush({ id: 'cust-1', name: 'Updated' });
+
+    expect(dashboardService.consumeSummaryDirty()).toBe(true);
+    miscService.searchCustomers('abc', 50).subscribe();
+    httpMock.expectOne('http://localhost:5288/api/misc/customers?search=abc&limit=50').flush([]);
+    userService.getUsers().subscribe();
+    httpMock.expectNone('http://localhost:5288/api/users');
+
+    // Cycle update marks dashboard dirty and invalidates customerCycles
+    miscService.getCustomerCycles('cust-1').subscribe();
+    httpMock.expectOne('http://localhost:5288/api/misc/customers/cust-1/cycles').flush([]);
+    cycleService.updateCycle('cyc-1', { brand: 'Trek', model: 'FX' } as never).subscribe();
+    httpMock.expectOne('http://localhost:5288/api/cycles/cyc-1').flush({ id: 'cyc-1' });
+    expect(dashboardService.consumeSummaryDirty()).toBe(true);
+    miscService.getCustomerCycles('cust-1').subscribe();
+    httpMock.expectOne('http://localhost:5288/api/misc/customers/cust-1/cycles').flush([]);
   });
 });

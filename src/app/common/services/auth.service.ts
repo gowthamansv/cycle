@@ -103,11 +103,29 @@ export class AuthService {
       this.sessionCache.setScope(u.id, this.userRole() || u.role, this.facility() || u.facility);
     }
   }
+  private hasBackendRole(target: string): boolean {
+    if (!this.isAuthenticated()) return false;
+    const expected = target.toLowerCase();
+    const primary = (this.userRole() || this.currentUser()?.role || '').toLowerCase();
+    if (primary === expected) return true;
+    const roles = this.currentUser()?.roles;
+    if (!Array.isArray(roles)) return false;
+    return roles.some((entry: any) => {
+      const name = typeof entry === 'string' ? entry : entry?.name;
+      return String(name || '').toLowerCase() === expected;
+    });
+  }
+
   isAdmin = computed(() => {
     if (!this.isAuthenticated()) return false;
     const role = (this.userRole() || this.currentUser()?.role || '').toLowerCase();
-    return role === 'admin';
+    return role === 'admin' || this.hasBackendRole('admin');
   });
+  isManager = computed(() => this.hasBackendRole('manager'));
+  isPureTechnician = computed(() => this.hasBackendRole('technician'));
+  canAccessWorkshopOperations = computed(() => this.isAdmin() || this.isManager());
+  canGenerateInvoices = computed(() => this.isAdmin() || this.isManager() || this.isPureTechnician());
+  canApplyDiscounts = computed(() => this.isAdmin() || this.isManager());
   isUser = computed(() => {
     if (!this.isAuthenticated()) return false;
     return !this.isAdmin();

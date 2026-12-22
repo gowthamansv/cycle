@@ -233,3 +233,21 @@ html.app-dark {
     padding-bottom: 0.65rem !important;
   }
 }
+
+.p-toast {
+  max-width: calc(100vw - 1.5rem);
+}
+
+.p-toast .p-toast-message-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .p-toast {
+    left: 0.75rem !important;
+    right: 0.75rem !important;
+    width: auto !important;
+    max-width: calc(100vw - 1.5rem) !important;
+  }
+}

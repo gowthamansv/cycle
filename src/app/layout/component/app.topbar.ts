@@ -698,6 +698,42 @@ interface MenuGroup {
           display: none;
         }
       }
+
+      @media (max-width: 480px) {
+        .topbar {
+          padding: 0 8px;
+          gap: 4px;
+        }
+        .topbar-actions {
+          gap: 4px;
+        }
+        .user-chip {
+          padding: 2px;
+        }
+        .logo {
+          height: 28px;
+        }
+        .mobile-menu-btn,
+        .mobile-search-btn,
+        .action-btn,
+        .logout-btn {
+          width: 32px;
+          height: 32px;
+        }
+      }
+
+      @media (max-width: 380px) {
+        .avatar-sm,
+        .topbar-divider {
+          display: none !important;
+        }
+        .user-chip {
+          gap: 0;
+          padding: 0;
+          border: none;
+          background: transparent;
+        }
+      }
     `,
   ],
 })
@@ -821,6 +857,18 @@ export class AppTopbar {
         { label: 'Technicians', icon: 'pi pi-user-plus', routerLink: '/technicians', description: 'Staff mechanics & assignments', roles: ['admin'] },
       ],
     },
+    {
+      title: 'Catalogue & Stock',
+      items: [
+        { label: 'Parts Inventory', icon: 'pi pi-box', routerLink: '/catalogue/parts', description: 'Spare parts reference costs & prices', roles: ['admin'] },
+        { label: 'Service Catalogue', icon: 'pi pi-cog', routerLink: '/catalogue/services', description: 'Workshop labour services & costs', roles: ['admin'] },
+        { label: 'Workshop Inventory', icon: 'pi pi-warehouse', routerLink: '/inventory', description: 'Live stock levels & alerts', roles: ['admin'] },
+        { label: 'Suppliers', icon: 'pi pi-truck', routerLink: '/suppliers', description: 'Parts supplier directory', roles: ['admin'] },
+        { label: 'Purchases', icon: 'pi pi-shopping-cart', routerLink: '/purchases', description: 'Record & post stock purchases', roles: ['admin'] },
+        { label: 'Billing & Invoices', icon: 'pi pi-receipt', routerLink: '/billing', description: 'Invoices, advances & settlements', roles: ['admin'] },
+        { label: 'Accounts & Finance', icon: 'pi pi-chart-line', routerLink: '/accounts', description: 'Ledger, P&L, GST & exports', roles: ['admin'] },
+      ],
+    },
   ];
 
   private userMenuGroups: MenuGroup[] = [
@@ -828,6 +876,7 @@ export class AppTopbar {
       title: 'Operations',
       items: [
         { label: 'Services', icon: 'pi pi-wrench', routerLink: '/services', description: 'View, edit, and create services', roles: ['user'] },
+        { label: 'Inventory', icon: 'pi pi-warehouse', routerLink: '/inventory', description: 'Check part stock levels & alerts', roles: ['user'] },
       ],
     },
     {
@@ -841,7 +890,15 @@ export class AppTopbar {
 
   // Current groups based on role
   currentMenuGroups = computed(() => {
-    return this.authService.isAdmin() ? this.adminMenuGroups : this.userMenuGroups;
+    if (this.authService.isAdmin()) return this.adminMenuGroups;
+    const opsItems = [...this.userMenuGroups[0].items];
+    if (this.authService.canAccessWorkshopOperations()) {
+      opsItems.unshift({ label: 'Dashboard', icon: 'pi pi-th-large', routerLink: '/dashboard', description: 'Workshop overview', roles: ['user'] });
+    }
+    if (this.authService.canGenerateInvoices()) {
+      opsItems.push({ label: 'Billing & Invoices', icon: 'pi pi-receipt', routerLink: '/billing', description: 'Generate & issue workshop invoices', roles: ['user'] });
+    }
+    return [{ ...this.userMenuGroups[0], items: opsItems }, ...this.userMenuGroups.slice(1)];
   });
 
   // PrimeNG Structured Model for Desktop Menubar (Submenus under Category Titles)
@@ -889,6 +946,54 @@ export class AppTopbar {
             },
           ],
         },
+        {
+          label: 'Catalogue & Stock',
+          icon: 'pi pi-box',
+          items: [
+            {
+              label: 'Parts Inventory',
+              icon: 'pi pi-box',
+              routerLink: '/catalogue/parts',
+              title: 'Spare parts reference costs & prices',
+            },
+            {
+              label: 'Service Catalogue',
+              icon: 'pi pi-cog',
+              routerLink: '/catalogue/services',
+              title: 'Workshop labour services & costs',
+            },
+            {
+              label: 'Workshop Inventory',
+              icon: 'pi pi-warehouse',
+              routerLink: '/inventory',
+              title: 'Live stock levels, alerts & WAC',
+            },
+            {
+              label: 'Suppliers',
+              icon: 'pi pi-truck',
+              routerLink: '/suppliers',
+              title: 'Parts supplier directory',
+            },
+            {
+              label: 'Purchases',
+              icon: 'pi pi-shopping-cart',
+              routerLink: '/purchases',
+              title: 'Record & post stock purchases',
+            },
+            {
+              label: 'Billing & Invoices',
+              icon: 'pi pi-receipt',
+              routerLink: '/billing',
+              title: 'Invoices, advances & settlements',
+            },
+            {
+              label: 'Accounts & Finance',
+              icon: 'pi pi-chart-line',
+              routerLink: '/accounts',
+              title: 'Ledger, P&L, GST & exports',
+            },
+          ],
+        },
       ];
     } else {
       // User Structured Menu
@@ -897,6 +1002,11 @@ export class AppTopbar {
           label: 'Services',
           icon: 'pi pi-wrench',
           routerLink: '/services',
+        },
+        {
+          label: 'Inventory',
+          icon: 'pi pi-warehouse',
+          routerLink: '/inventory',
         },
         {
           label: 'Customers',
@@ -908,11 +1018,8 @@ export class AppTopbar {
           icon: 'pi pi-compass',
           routerLink: '/bicycles',
         },
-        // {
-        //   label: 'Settings',
-        //   icon: 'pi pi-cog',
-        //   routerLink: '/settings',
-        // },
+        ...(this.authService.canAccessWorkshopOperations() ? [{ label: 'Dashboard', icon: 'pi pi-th-large', routerLink: '/dashboard' }] : []),
+        ...(this.authService.canGenerateInvoices() ? [{ label: 'Billing & Invoices', icon: 'pi pi-receipt', routerLink: '/billing' }] : []),
       ];
     }
   });

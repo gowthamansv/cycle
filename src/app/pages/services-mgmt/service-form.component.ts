@@ -3,8 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { Subject, Subscription, forkJoin, of } from 'rxjs';
-import { catchError, debounceTime, distinctUntilChanged, switchMap, takeUntil } from 'rxjs/operators';
+import { catchError, debounceTime, distinctUntilChanged, finalize, switchMap, takeUntil } from 'rxjs/operators';
 import { InputTextModule } from 'primeng/inputtext';
+import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { TextareaModule } from 'primeng/textarea';
@@ -13,6 +14,7 @@ import { MessageModule } from 'primeng/message';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 import { TicketService } from '../../services/ticket.service';
+import { InventoryService } from '../../services/inventory.service';
 import { MiscService } from '../../services/misc.service';
 import { CycleService } from '../../services/cycle.service';
 import { CustomerService } from '../../services/customer.service';
@@ -27,7 +29,9 @@ import {
   MiscCustomer,
   MiscUser,
   MiscStatus,
-  MiscPriority
+  MiscPriority,
+  InventoryItemDto,
+  TicketPartDto
 } from '../../models/api.models';
 import {
   SERVICE_TICKET_UDF_DEFINITIONS,
@@ -57,6 +61,7 @@ interface CycleSpecSummary {
     ReactiveFormsModule,
     RouterModule,
     InputTextModule,
+    InputNumberModule,
     SelectModule,
     MultiSelectModule,
     TextareaModule,
@@ -135,7 +140,7 @@ interface CycleSpecSummary {
                 Customer <span class="text-red-500">*</span>
               </label>
               <p-select
-                [options]="customerOptions"
+                [options]="customerOptions()"
                 formControlName="customerId"
                 optionLabel="label"
                 optionValue="value"
@@ -145,7 +150,7 @@ interface CycleSpecSummary {
                 (onShow)="onCustomerDropdownShow()"
                 (onFilter)="onCustomerFilter($event)"
                 (onChange)="onCustomerChange($event.value)"
-                [loading]="isLoadingCustomers"
+                [loading]="isLoadingCustomers()"
                 [disabled]="isEditMode"
                 appendTo="body"
                 styleClass="w-full"
@@ -363,7 +368,7 @@ interface CycleSpecSummary {
                   Requested Service(s) from Catalogue (Optional)
                 </label>
                 <p-multiselect
-                  [options]="serviceCatalogueOptions"
+                  [options]="serviceCatalogueOptions()"
                   [(ngModel)]="selectedRequestedServices"
                   [ngModelOptions]="{standalone: true}"
                   optionLabel="label"
@@ -419,63 +424,8 @@ interface CycleSpecSummary {
             </div>
           </div>
         </div>
-
         <!-- ============================================================= -->
-        <!-- SECTION 4: CONTACT INFORMATION                                -->
-        <!-- ============================================================= -->
-        <div class="bg-surface-0 dark:bg-surface-900 rounded-2xl p-5 sm:p-7 shadow-sm border border-surface-200 dark:border-surface-700">
-          <div class="flex items-center gap-3 pb-4 mb-5 border-b border-surface-200 dark:border-surface-700">
-            <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center font-bold">
-              <i class="pi pi-phone text-base"></i>
-            </div>
-            <div>
-              <h2 class="text-base font-bold text-surface-900 dark:text-surface-0">4. Contact Information</h2>
-              <p class="text-xs text-muted-color">Verified customer communication channels for job updates and approvals</p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <!-- Phone -->
-            <div>
-              <label class="block text-xs font-bold text-surface-700 dark:text-surface-300 uppercase tracking-wider mb-1.5">
-                Contact Phone <span class="text-red-500">*</span>
-              </label>
-              <input
-                pInputText
-                formControlName="contactPhone"
-                placeholder="+1 (555) 000-0000"
-                class="w-full"
-                [ngClass]="{ 'ng-invalid ng-dirty': isFieldInvalid('contactPhone') }"
-              />
-              <div *ngIf="isFieldInvalid('contactPhone')" class="text-red-500 text-xs mt-1.5 flex items-center gap-1 font-medium">
-                <i class="pi pi-exclamation-circle text-[11px]"></i>
-                Contact phone is required.
-              </div>
-            </div>
-
-            <!-- Email -->
-            <div>
-              <label class="block text-xs font-bold text-surface-700 dark:text-surface-300 uppercase tracking-wider mb-1.5">
-                Contact Email <span class="text-red-500">*</span>
-              </label>
-              <input
-                pInputText
-                type="email"
-                formControlName="contactEmail"
-                placeholder="customer@example.com"
-                class="w-full"
-                [ngClass]="{ 'ng-invalid ng-dirty': isFieldInvalid('contactEmail') }"
-              />
-              <div *ngIf="isFieldInvalid('contactEmail')" class="text-red-500 text-xs mt-1.5 flex items-center gap-1 font-medium">
-                <i class="pi pi-exclamation-circle text-[11px]"></i>
-                Valid contact email is required.
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- ============================================================= -->
-        <!-- SECTION 5: BICYCLE INTAKE CONDITION AND ADDITIONAL NOTES (UDF)-->
+        <!-- SECTION 4: BICYCLE INTAKE CONDITION AND ADDITIONAL NOTES (UDF)-->
         <!-- ============================================================= -->
         <div class="bg-surface-0 dark:bg-surface-900 rounded-2xl p-5 sm:p-7 shadow-sm border border-surface-200 dark:border-surface-700">
           <div class="flex items-center gap-3 pb-4 mb-5 border-b border-surface-200 dark:border-surface-700">
@@ -483,7 +433,7 @@ interface CycleSpecSummary {
               <i class="pi pi-clipboard text-base"></i>
             </div>
             <div>
-              <h2 class="text-base font-bold text-surface-900 dark:text-surface-0">5. Bicycle Intake Condition and Additional Notes</h2>
+              <h2 class="text-base font-bold text-surface-900 dark:text-surface-0">4. Bicycle Intake Condition and Additional Notes</h2>
               <p class="text-xs text-muted-color">Log condition rating, distance travelled, pre-existing damage, accessories, and inspection records</p>
             </div>
           </div>
@@ -679,6 +629,124 @@ interface CycleSpecSummary {
           </div>
         </div>
 
+        <!-- Section 6: Spare Parts & Stock Reservation -->
+        <div class="bg-surface-0 dark:bg-surface-900 rounded-2xl border border-surface-200 dark:border-surface-700 shadow-xs overflow-hidden">
+          <div class="px-5 py-3.5 bg-surface-50 dark:bg-surface-800/50 border-b border-surface-200 dark:border-surface-700 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i class="pi pi-box text-orange-500"></i>
+              <h2 class="text-sm font-bold text-surface-900 dark:text-surface-0 m-0 uppercase tracking-wide">
+                Spare Parts & Stock Reservation
+              </h2>
+            </div>
+            <span class="text-xs text-muted-color">Reserves on Save · Deducts on Technician Confirm Use</span>
+          </div>
+
+          <div class="p-5 space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div class="md:col-span-7">
+                <label class="block text-xs font-bold text-surface-700 dark:text-surface-300 uppercase tracking-wider mb-1.5">
+                  Catalogue Part (Available Stock)
+                </label>
+                <p-select
+                  [options]="availablePartOptions()"
+                  [(ngModel)]="selectedPartProductId"
+                  [ngModelOptions]="{standalone: true}"
+                  optionLabel="label"
+                  optionValue="productId"
+                  [filter]="true"
+                  placeholder="Select part..."
+                  appendTo="body"
+                  styleClass="w-full"
+                ></p-select>
+              </div>
+              <div class="md:col-span-3">
+                <label class="block text-xs font-bold text-surface-700 dark:text-surface-300 uppercase tracking-wider mb-1.5">
+                  Qty
+                </label>
+                <p-inputnumber
+                  [(ngModel)]="selectedPartQty"
+                  [ngModelOptions]="{standalone: true}"
+                  [min]="1"
+                  [showButtons]="true"
+                  inputStyleClass="w-full"
+                  styleClass="w-full"
+                ></p-inputnumber>
+              </div>
+              <div class="md:col-span-2">
+                <p-button
+                  type="button"
+                  label="Add Part"
+                  icon="pi pi-plus"
+                  severity="secondary"
+                  [outlined]="true"
+                  styleClass="w-full"
+                  (click)="addPlannedPart()"
+                ></p-button>
+              </div>
+            </div>
+
+            @if (partSelectionError()) {
+              <p-message severity="error" [text]="partSelectionError()!"></p-message>
+            }
+
+            @if (plannedParts().length > 0) {
+              <div class="space-y-2">
+                @for (p of plannedParts(); track p.productId + '-' + ($index)) {
+                  <div class="p-3 rounded-xl border border-surface-200 dark:border-surface-700 flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="font-semibold text-sm text-surface-900 dark:text-surface-0">{{ p.productName }}</div>
+                      <div class="text-xs text-muted-color flex flex-wrap gap-3 mt-0.5">
+                        <span>Price: ₹{{ p.unitPrice | number:'1.2-2' }}</span>
+                        <span>Available: {{ p.availableStock }}</span>
+                        @if (p.id) {
+                          <span>Reserved: {{ p.reservedQuantity }}</span>
+                          <span>Used: {{ p.consumedQuantity }}</span>
+                          <span>Released: {{ p.releasedQuantity }}</span>
+                        } @else {
+                          <span class="text-amber-600 font-medium">Unsaved (will reserve on save)</span>
+                        }
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <p-tag [value]="p.id ? p.lineStatus : 'Unsaved'" [severity]="p.consumedQuantity > 0 ? 'success' : 'info'" [rounded]="true"></p-tag>
+                      @if (p.id && authService.isPureTechnician() && p.reservedQuantity > 0 && !isTicketLocked()) {
+                        <p-inputnumber
+                          [(ngModel)]="confirmQtyByLine[p.id]"
+                          [ngModelOptions]="{standalone: true}"
+                          [min]="1"
+                          [max]="p.reservedQuantity"
+                          inputStyleClass="w-16 text-center"
+                        ></p-inputnumber>
+                        <p-button
+                          type="button"
+                          label="Confirm Used"
+                          size="small"
+                          severity="success"
+                          [loading]="confirmingUseId() === p.id"
+                          (click)="confirmPartUsage(p)"
+                        ></p-button>
+                      }
+                      @if (p.consumedQuantity === 0 && !isTicketLocked()) {
+                        <p-button
+                          type="button"
+                          icon="pi pi-trash"
+                          severity="danger"
+                          [text]="true"
+                          size="small"
+                          aria-label="Remove part"
+                          (click)="removePlannedPart($index)"
+                        ></p-button>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="text-xs text-muted-color italic">No spare parts attached to this ticket yet.</div>
+            }
+          </div>
+        </div>
+
         <!-- Action Footer -->
         <div class="flex items-center justify-end gap-3 pt-4 border-t border-surface-200 dark:border-surface-700">
           <p-button
@@ -707,7 +775,17 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private notificationService = inject(AppNotificationService);
-  private authService = inject(AuthService);
+  public authService = inject(AuthService);
+  private inventoryService = inject(InventoryService);
+
+  plannedParts = signal<TicketPartDto[]>([]);
+  availablePartOptions = signal<Array<{ productId: string; label: string; productName: string; unitPrice: number; availableStock: number }>>([]);
+  selectedPartProductId: string | null = null;
+  selectedPartQty = 1;
+  partSelectionError = signal<string | null>(null);
+  confirmQtyByLine: Record<string, number> = {};
+  confirmingUseId = signal<string | null>(null);
+  isTicketLocked = signal<boolean>(false);
   private posthogService = inject(PosthogService);
   protected ticketService = inject(TicketService);
   protected miscService = inject(MiscService);
@@ -724,7 +802,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   showMechanicSection = false;
 
   // Dropdown states & Loading flags
-  isLoadingCustomers = false;
+  isLoadingCustomers = signal<boolean>(false);
   isLoadingCycles = signal<boolean>(false);
   isLoadingAssignees = false;
   noCyclesFound = false;
@@ -735,12 +813,12 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   selectedBicycle: CycleSpecSummary | null = null;
 
   // Dropdown options
-  customerOptions: { label: string; value: string; data?: MiscCustomer }[] = [];
+  customerOptions = signal<{ label: string; value: string; data?: MiscCustomer }[]>([]);
   cycleOptions: { label: string; value: string; data?: CustomerCycleLookup }[] = [];
   statusOptions: { label: string; value: string }[] = [];
   priorityOptions: { label: string; value: string }[] = [];
   assigneeOptions: { label: string; value: string; data?: MiscUser }[] = [];
-  serviceCatalogueOptions: { label: string; value: string }[] = [];
+  serviceCatalogueOptions = signal<{ label: string; value: string }[]>([]);
 
   conditionOptions = SERVICE_TICKET_UDF_DEFINITIONS.find(d => d.field === 'udF1')?.options || [
     { label: 'Good (Clean & Well Kept)', value: 'Good' },
@@ -790,6 +868,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.initForm();
     this.loadCatalogServices();
+    this.loadInventoryParts();
     this.setupCustomerTypeahead();
     this.loadMiscLookups();
     this.checkEditModeAndParams();
@@ -809,18 +888,20 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
         debounceTime(300),
         distinctUntilChanged(),
         switchMap((query) => {
-          this.isLoadingCustomers = true;
+          this.isLoadingCustomers.set(true);
           return this.miscService.searchCustomers(query, 50).pipe(
-            catchError(() => of([] as MiscCustomer[]))
+            catchError(() => of([] as MiscCustomer[])),
+            finalize(() => this.isLoadingCustomers.set(false))
           );
         }),
         takeUntil(this.destroy$)
       )
       .subscribe((customers) => {
-        this.isLoadingCustomers = false;
+        this.isLoadingCustomers.set(false);
         const selectedId = this.serviceForm.get('customerId')?.value;
-        const selectedOpt = selectedId ? this.customerOptions.find((o) => o.value === selectedId) : undefined;
-        const nextOpts: { label: string; value: string; data?: MiscCustomer }[] = (customers || []).map((c) => ({
+        const currentOpts = this.customerOptions();
+        const selectedOpt = selectedId ? currentOpts.find((o) => o.value === selectedId) : undefined;
+        const nextOpts: { label: string; value: string; data?: MiscCustomer }[] = (customers || []).map((c:any) => ({
           label: `${c.name} (${c.phoneNumber || 'No Phone'})`,
           value: c.id,
           data: c,
@@ -828,12 +909,12 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
         if (selectedOpt && !nextOpts.some((o) => o.value === selectedOpt.value)) {
           nextOpts.unshift(selectedOpt);
         }
-        this.customerOptions = nextOpts;
+        this.customerOptions.set(nextOpts);
       });
   }
 
   onCustomerDropdownShow(): void {
-    if (this.customerOptions.length === 0) {
+    if (this.customerOptions().length === 0) {
       this.customerSearch$.next('');
     }
   }
@@ -843,7 +924,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   }
 
   private hydrateSelectedCustomer(customerId: string): void {
-    if (!customerId || this.customerOptions.some((o) => o.value === customerId)) {
+    if (!customerId || this.customerOptions().some((o) => o.value === customerId)) {
       return;
     }
     this.customerService
@@ -862,8 +943,8 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
             address: cust.address,
           } as MiscCustomer,
         };
-        if (!this.customerOptions.some((o) => o.value === cust.id)) {
-          this.customerOptions = [option, ...this.customerOptions];
+        if (!this.customerOptions().some((o) => o.value === cust.id)) {
+          this.customerOptions.update((prev) => [option, ...prev]);
         }
         if (!this.isEditMode && !this.serviceForm.get('contactPhone')?.value) {
           this.serviceForm.patchValue({
@@ -883,7 +964,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
       priorityId: ['', Validators.required],
       assigneeId: ['', Validators.required],
       contactPhone: ['', Validators.required],
-      contactEmail: ['', [Validators.required, Validators.email]],
+      contactEmail: ['', [Validators.email]],
       description: ['', [Validators.required, Validators.minLength(3)]],
       // UDF fields (Single Source of Truth)
       udF1: ['Good'], // Bicycle Condition at Intake
@@ -900,11 +981,25 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   }
 
   private loadCatalogServices(): void {
-    const services = this.catalogService.services();
-    this.serviceCatalogueOptions = services.map(s => ({
-      label: `${s.name} (${s.department} • ₹${s.basePrice})`,
-      value: s.name
-    }));
+    this.miscService
+      .getServices()
+      .pipe(
+        catchError(() => of([])),
+        takeUntil(this.destroy$)
+      )
+      .subscribe((services) => {
+        if (services && services.length > 0) {
+          this.serviceCatalogueOptions.set(services.map((s) => ({
+            label: s.name,
+            value: s.name,
+          })));
+        } else {
+          this.serviceCatalogueOptions.set(this.catalogService.services().map((s) => ({
+            label: s.name,
+            value: s.name,
+          })));
+        }
+      });
   }
 
   private loadMiscLookups(): void {
@@ -1001,6 +1096,11 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
   }
 
   private loadExistingTicket(ticketId: string): void {
+    if (!this.authService.isAdmin()) {
+      this.notificationService.showWarning('Restricted', 'Ticket details are restricted to Administrators.');
+      this.router.navigateByUrl('/services');
+      return;
+    }
     this.ticketService.getTicketById(ticketId).subscribe({
       next: (ticket) => {
         if (!ticket) return;
@@ -1042,6 +1142,17 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
         if (udfValues.udF8 || udfValues.udF9 || udfValues.udF10) {
           this.showMechanicSection = true;
         }
+        this.isTicketLocked.set(Boolean(ticket.isLocked));
+        this.ticketService.getTicketParts(ticketId).pipe(takeUntil(this.destroy$)).subscribe({
+          next: (res) => {
+            this.plannedParts.set(res.parts || []);
+            for (const p of res.parts || []) {
+              if (p.id && p.reservedQuantity > 0) {
+                this.confirmQtyByLine[p.id] = p.reservedQuantity;
+              }
+            }
+          }
+        });
 
         // Hydrate selected customer and fetch customer cycles for bicycle details
         if (ticket.customerId) {
@@ -1076,7 +1187,7 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
     }
 
     // Prepopulate contact details from customer records
-    const custOption = this.customerOptions.find(c => c.value === customerId);
+    const custOption = this.customerOptions().find(c => c.value === customerId);
     const backendCust = custOption?.data || this.miscService.customers().find(c => c.id === customerId);
 
     const phone = backendCust?.phoneNumber || '';
@@ -1306,7 +1417,13 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
         contactPhone: formVal.contactPhone,
         contactEmail: formVal.contactEmail,
         description: formVal.description,
-        ...udfPayload
+        ...udfPayload,
+        parts: this.plannedParts().map((p) => ({
+          ticketPartId: p.id || null,
+          productId: p.productId,
+          quantity: p.quantity,
+          notes: p.notes ?? null
+        }))
       };
 
       this.ticketService.updateTicket(this.editTicketId, updatePayload).subscribe({
@@ -1338,7 +1455,12 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
         contactPhone: formVal.contactPhone,
         contactEmail: formVal.contactEmail,
         description: formVal.description,
-        ...udfPayload
+        ...udfPayload,
+        parts: this.plannedParts().map((p) => ({
+          productId: p.productId,
+          quantity: p.quantity,
+          notes: p.notes ?? null
+        }))
       };
 
       this.ticketService.createTicket(createPayload).subscribe({
@@ -1367,5 +1489,115 @@ export class ServiceFormComponent implements OnInit, OnDestroy {
         }
       });
     }
+  }
+
+  private loadInventoryParts(): void {
+    this.inventoryService
+      .getInventoryPaged({ page: 1, pageSize: 100 })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => {
+          const opts = (res.items || []).map((item: InventoryItemDto) => {
+            const avail = item.availableQuantity ?? Math.max(0, item.quantityOnHand - (item.reservedQuantity ?? 0));
+            return {
+              productId: item.productId,
+              productName: item.productName,
+              unitPrice: item.sellingPrice,
+              availableStock: avail,
+              label: `${item.productName}${item.sku ? ` (${item.sku})` : ''} — ₹${item.sellingPrice.toFixed(2)} (Avail: ${avail})`
+            };
+          });
+          this.availablePartOptions.set(opts);
+        },
+        error: () => {}
+      });
+  }
+
+  addPlannedPart(): void {
+    this.partSelectionError.set(null);
+    if (!this.selectedPartProductId || !this.selectedPartQty || this.selectedPartQty <= 0) {
+      this.partSelectionError.set('Select a part and enter a valid positive quantity.');
+      return;
+    }
+
+    const opt = this.availablePartOptions().find((o) => o.productId === this.selectedPartProductId);
+    if (!opt) return;
+
+    const existingIdx = this.plannedParts().findIndex((p) => p.productId === opt.productId);
+    const existingReserved = existingIdx >= 0 ? this.plannedParts()[existingIdx].reservedQuantity : 0;
+    const currentQty = existingIdx >= 0 ? this.plannedParts()[existingIdx].quantity : 0;
+    const addQty = Number(this.selectedPartQty);
+    const maxAdditional = opt.availableStock;
+
+    if (currentQty + addQty - (existingIdx >= 0 ? this.plannedParts()[existingIdx].consumedQuantity + existingReserved : 0) > maxAdditional) {
+      this.partSelectionError.set(`Insufficient available stock for ${opt.productName}. Available: ${opt.availableStock}.`);
+      return;
+    }
+
+    this.plannedParts.update((list) => {
+      if (existingIdx >= 0) {
+        return list.map((item, idx) =>
+          idx === existingIdx ? { ...item, quantity: item.quantity + addQty } : item
+        );
+      }
+      return [
+        ...list,
+        {
+          id: '',
+          ticketId: this.editTicketId || '',
+          productId: opt.productId,
+          productName: opt.productName,
+          unitPrice: opt.unitPrice,
+          gstRate: 0,
+          quantity: addQty,
+          reservedQuantity: 0,
+          consumedQuantity: 0,
+          releasedQuantity: 0,
+          lineStatus: 'Unsaved',
+          physicalStock: opt.availableStock,
+          totalReservedStock: 0,
+          availableStock: opt.availableStock
+        }
+      ];
+    });
+    this.selectedPartQty = 1;
+  }
+
+  removePlannedPart(index: number): void {
+    this.plannedParts.update((list) => list.filter((_, i) => i !== index));
+  }
+
+  confirmPartUsage(part: TicketPartDto): void {
+    if (!this.editTicketId || !part.id || this.confirmingUseId()) return;
+    const qty = Number(this.confirmQtyByLine[part.id] || part.reservedQuantity);
+    if (qty <= 0 || qty > part.reservedQuantity) {
+      this.partSelectionError.set(`Confirmed quantity must be between 1 and ${part.reservedQuantity}.`);
+      return;
+    }
+
+    this.confirmingUseId.set(part.id);
+    this.partSelectionError.set(null);
+    const idempotencyKey = `ui-${part.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    this.ticketService
+      .confirmPartUse(this.editTicketId, part.id, qty, idempotencyKey)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res) => {
+          this.confirmingUseId.set(null);
+          this.plannedParts.set(res.parts || []);
+          for (const p of res.parts || []) {
+            if (p.id && p.reservedQuantity > 0) {
+              this.confirmQtyByLine[p.id] = p.reservedQuantity;
+            }
+          }
+          this.loadInventoryParts();
+          this.notificationService.showApiSuccess('update', 'Part consumption', `Confirmed ${qty} unit(s) used.`);
+        },
+        error: (err) => {
+          this.confirmingUseId.set(null);
+          this.notificationService.handleApiError('confirm part usage', err);
+        }
+      });
   }
 }

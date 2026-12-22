@@ -15,7 +15,9 @@ import {
   CompleteTicketRequest,
   CompleteTicketResponse,
   CancelTicketRequest,
-  CancelTicketResponse
+  CancelTicketResponse,
+  TicketPartsResponse,
+  ConfirmPartUseResponse
 } from '../models/api.models';
 
 export const ALLOWED_TICKET_TRANSITIONS: Record<string, readonly string[]> = {
@@ -209,8 +211,34 @@ export class TicketService {
     );
   }
 
+  /**
+   * GET /api/tickets/{ticketId}/parts
+   */
+  getTicketParts(ticketId: string): Observable<TicketPartsResponse> {
+    return this.http.get<TicketPartsResponse>(`${this.baseUrl}api/tickets/${ticketId}/parts`);
+  }
+
+  /**
+   * POST /api/tickets/{ticketId}/parts/{ticketPartId}/confirm-use
+   */
+  confirmPartUse(
+    ticketId: string,
+    ticketPartId: string,
+    quantity: number,
+    idempotencyKey: string
+  ): Observable<ConfirmPartUseResponse> {
+    return this.http
+      .post<ConfirmPartUseResponse>(
+        `${this.baseUrl}api/tickets/${ticketId}/parts/${ticketPartId}/confirm-use`,
+        { quantity, idempotencyKey }
+      )
+      .pipe(tap(() => this.invalidateAfterTicketMutation(false)));
+  }
+
   private invalidateAfterTicketMutation(includeHistory: boolean): void {
     this.sessionCache.invalidatePrefix('users:workload');
+    this.sessionCache.invalidatePrefix('inventory:');
+    this.sessionCache.invalidatePrefix('accounts:');
     this.sessionCache.markDirty('dashboard:summary');
     if (includeHistory) {
       this.sessionCache.markDirty('serviceHistory');

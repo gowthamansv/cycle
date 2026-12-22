@@ -341,15 +341,16 @@ import { CreateUserRequest, UpdateUserRequest, UserResponse, UserWorkloadDto, Mi
 
         <div>
           <label class="block text-xs font-semibold text-muted-color uppercase mb-1">Roles (from /api/misc/roles) *</label>
-          <p-multiselect
-            [options]="roleOptions"
-            [(ngModel)]="newUser.roleIds"
-            optionLabel="label"
-            optionValue="value"
-            placeholder="Select Roles"
-            appendTo="body"
-            styleClass="w-full"
-          ></p-multiselect>
+  <p-select
+  [options]="roleOptions"
+  [ngModel]="newUser.roleIds[0] ?? null"
+  (ngModelChange)="newUser.roleIds = $event ? [$event] : []"
+  optionLabel="label"
+  optionValue="value"
+  placeholder="Select Role"
+  appendTo="body"
+  styleClass="w-full"
+></p-select>
         </div>
 
         <div>

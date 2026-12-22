@@ -281,7 +281,6 @@ import { Bicycle } from '../../models/cycle-management.models';
               <th class="text-xs font-semibold text-muted-color uppercase">Customer</th>
               <th class="text-xs font-semibold text-muted-color uppercase">Bicycle & Specs</th>
               <th class="text-xs font-semibold text-muted-color uppercase">Condition / Service</th>
-              <th class="text-xs font-semibold text-muted-color uppercase">Contact</th>
               <th class="text-xs font-semibold text-muted-color uppercase">Technician</th>
               <th class="w-24 text-xs font-semibold text-muted-color uppercase">Priority</th>
               <th class="w-28 text-xs font-semibold text-muted-color uppercase">Status</th>
@@ -341,18 +340,6 @@ import { Bicycle } from '../../models/cycle-management.models';
                     {{ ticket.udF6 }}
                   </span>
                   <span *ngIf="!ticket.udF1 && !ticket.udF6" class="text-xs text-muted-color italic">Standard Tune-up</span>
-                </div>
-              </td>
-
-              <!-- Contact -->
-              <td>
-                <div class="text-xs text-surface-700 dark:text-surface-300 flex items-center gap-1">
-                  <i class="pi pi-phone text-[10px] text-muted-color"></i>
-                  <span>{{ ticket.contactPhone || '—' }}</span>
-                </div>
-                <div *ngIf="ticket.contactEmail" class="text-xs text-muted-color flex items-center gap-1 mt-0.5 truncate max-w-[150px]">
-                  <i class="pi pi-envelope text-[10px]"></i>
-                  <span class="truncate">{{ ticket.contactEmail }}</span>
                 </div>
               </td>
 
@@ -616,27 +603,6 @@ import { Bicycle } from '../../models/cycle-management.models';
           />
         </div>
 
-        <!-- Phone & Email -->
-        <div class="grid grid-cols-12 gap-3">
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-xs font-semibold text-muted-color uppercase mb-1">Contact Phone</label>
-            <input
-              pInputText
-              formControlName="contactPhone"
-              class="w-full text-sm"
-            />
-          </div>
-
-          <div class="col-span-12 sm:col-span-6">
-            <label class="block text-xs font-semibold text-muted-color uppercase mb-1">Contact Email</label>
-            <input
-              pInputText
-              type="email"
-              formControlName="contactEmail"
-              class="w-full text-sm"
-            />
-          </div>
-        </div>
 
         <!-- Dialog Actions -->
         <div class="flex items-center justify-end gap-2 pt-4 border-t border-surface-200 dark:border-surface-700">
@@ -693,25 +659,6 @@ import { Bicycle } from '../../models/cycle-management.models';
 
         <!-- SECTION 2 & 3: CUSTOMER & BICYCLE INFORMATION -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <!-- Customer Information -->
-          <div class="p-4 rounded-xl bg-surface-50 dark:bg-surface-800/60 border border-surface-200 dark:border-surface-700">
-            <span class="text-muted-color font-semibold uppercase block mb-1.5 flex items-center gap-1.5">
-              <i class="pi pi-user text-orange-500"></i> Customer Information
-            </span>
-            <div class="font-bold text-sm text-surface-900 dark:text-surface-0">{{ selectedTicketForView.customerName }}</div>
-            <div *ngIf="selectedTicketForView.companyName" class="text-muted-color mt-0.5">{{ selectedTicketForView.companyName }}</div>
-            <div class="mt-3 space-y-1.5 text-surface-700 dark:text-surface-300">
-              <div class="flex items-center gap-2">
-                <i class="pi pi-phone text-muted-color text-[11px]"></i>
-                <span>{{ selectedTicketForView.contactPhone || 'No phone recorded' }}</span>
-              </div>
-              <div *ngIf="selectedTicketForView.contactEmail" class="flex items-center gap-2">
-                <i class="pi pi-envelope text-muted-color text-[11px]"></i>
-                <span>{{ selectedTicketForView.contactEmail }}</span>
-              </div>
-            </div>
-          </div>
-
           <!-- Bicycle Information -->
           <div class="p-4 rounded-xl bg-surface-50 dark:bg-surface-800/60 border border-surface-200 dark:border-surface-700">
             <span class="text-muted-color font-semibold uppercase block mb-1.5 flex items-center gap-1.5">
@@ -728,6 +675,15 @@ import { Bicycle } from '../../models/cycle-management.models';
               </div>
             </div>
           </div>
+           <!-- REPORTED ISSUE -->
+          <div class="p-4 rounded-xl bg-surface-50 dark:bg-surface-800/60 border border-surface-200 dark:border-surface-700 text-xs">
+          <span class="text-muted-color font-semibold uppercase block mb-1.5 flex items-center gap-1.5">
+            <i class="pi pi-comment text-orange-500"></i> Reported Issue / Symptoms
+          </span>
+          <p class="text-surface-800 dark:text-surface-200 whitespace-pre-line leading-relaxed text-sm">
+            {{ selectedTicketForView.description || 'No detailed issue description provided.' }}
+          </p>
+        </div>
         </div>
 
         <!-- SECTION: DEDICATED BICYCLE SPECIFICATIONS BREAKDOWN (7 SPECS) -->
@@ -765,16 +721,6 @@ import { Bicycle } from '../../models/cycle-management.models';
               </span>
             </div>
           </div>
-        </div>
-
-        <!-- SECTION 4: REPORTED ISSUE -->
-        <div class="p-4 rounded-xl bg-surface-50 dark:bg-surface-800/60 border border-surface-200 dark:border-surface-700 text-xs">
-          <span class="text-muted-color font-semibold uppercase block mb-1.5 flex items-center gap-1.5">
-            <i class="pi pi-comment text-orange-500"></i> Reported Issue / Symptoms
-          </span>
-          <p class="text-surface-800 dark:text-surface-200 whitespace-pre-line leading-relaxed text-sm">
-            {{ selectedTicketForView.description || 'No detailed issue description provided.' }}
-          </p>
         </div>
 
         <!-- SECTION 5: BICYCLE CONDITION AT INTAKE & DAMAGE -->

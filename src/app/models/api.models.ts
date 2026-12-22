@@ -149,6 +149,61 @@ export interface CreateTicketRequest {
   udf8?: string | null;
   udf9?: string | null;
   udf10?: string | null;
+  parts?: TicketPartLineRequest[];
+}
+
+export interface TicketPartLineRequest {
+  ticketPartId?: string | null;
+  productId: string;
+  quantity: number;
+  notes?: string | null;
+}
+
+export interface TicketPartDto {
+  id: string;
+  ticketId: string;
+  serviceCenterId?: string | null;
+  productId: string;
+  productName: string;
+  unitPrice: number;
+  gstRate: number;
+  quantity: number;
+  reservedQuantity: number;
+  consumedQuantity: number;
+  releasedQuantity: number;
+  lineStatus: string;
+  notes?: string | null;
+  physicalStock: number;
+  totalReservedStock: number;
+  availableStock: number;
+}
+
+export interface TicketPartUsageEventDto {
+  id: string;
+  ticketPartId: string;
+  ticketId: string;
+  productId: string;
+  quantity: number;
+  inventoryTransactionId: string;
+  unitCostSnapshot?: number | null;
+  totalCostSnapshot?: number | null;
+  costValuationStatus: string;
+  confirmedByUserId: string;
+  confirmedAt: string;
+  idempotencyKey: string;
+  idempotentReplay: boolean;
+}
+
+export interface TicketPartsResponse {
+  ticketId: string;
+  isLocked: boolean;
+  parts: TicketPartDto[];
+  usageEvents: TicketPartUsageEventDto[];
+}
+
+export interface ConfirmPartUseResponse {
+  usageEvent: TicketPartUsageEventDto;
+  parts: TicketPartDto[];
 }
 
 export interface CreateTicketResponse {
@@ -212,6 +267,7 @@ export interface UpdateTicketRequest {
   udf8?: string | null;
   udf9?: string | null;
   udf10?: string | null;
+  parts?: TicketPartLineRequest[];
 }
 
 export interface UpdateTicketResponse {
@@ -389,6 +445,112 @@ export interface Cycle {
   updatedAt?: string | null;
 }
 
+// =============================================================================
+// PHASE 10: PARTS INVENTORY & SERVICE CATALOGUE CRUD
+// =============================================================================
+
+export interface MiscLookupItem {
+  id: string;
+  name: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  sellingPrice?: number | null;
+  gstRate?: number | null;
+  purchaseTaxRate?: number | null;
+}
+
+export interface AdminPartDto {
+  id: string;
+  name: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number | null;
+  purchaseTaxRate?: number | null;
+  hasIncompleteIdentifiers?: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreatePartRequest {
+  name: string;
+  sku: string;
+  hsnSacCode: string;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number;
+  purchaseTaxRate?: number;
+}
+
+export interface UpdatePartRequest {
+  name: string;
+  sku?: string;
+  hsnSacCode?: string;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number;
+  purchaseTaxRate?: number;
+  isActive?: boolean;
+}
+
+export interface PagedPartsResponse {
+  items: AdminPartDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PartQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'purchaseCost' | 'sellingPrice' | 'createdAt' | 'isActive';
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface AdminServiceDto {
+  id: string;
+  name: string;
+  cost: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreateServiceRequest {
+  name: string;
+  cost: number;
+}
+
+export interface UpdateServiceRequest {
+  name: string;
+  cost: number;
+  isActive?: boolean;
+}
+
+export interface PagedServicesResponse {
+  items: AdminServiceDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ServiceQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'cost' | 'createdAt' | 'isActive';
+  sortDirection?: 'asc' | 'desc';
+}
+
 export interface CreateCycleRequest {
   customerId: string; // GUID, required
   brand: string; // required
@@ -530,6 +692,112 @@ export interface CustomerResponse {
   updatedAt?: string | null;
 }
 
+// =============================================================================
+// PHASE 10: PARTS INVENTORY & SERVICE CATALOGUE CRUD
+// =============================================================================
+
+export interface MiscLookupItem {
+  id: string;
+  name: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  sellingPrice?: number | null;
+  gstRate?: number | null;
+  purchaseTaxRate?: number | null;
+}
+
+export interface AdminPartDto {
+  id: string;
+  name: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number | null;
+  purchaseTaxRate?: number | null;
+  hasIncompleteIdentifiers?: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreatePartRequest {
+  name: string;
+  sku: string;
+  hsnSacCode: string;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number;
+  purchaseTaxRate?: number;
+}
+
+export interface UpdatePartRequest {
+  name: string;
+  sku?: string;
+  hsnSacCode?: string;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number;
+  purchaseTaxRate?: number;
+  isActive?: boolean;
+}
+
+export interface PagedPartsResponse {
+  items: AdminPartDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PartQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'purchaseCost' | 'sellingPrice' | 'createdAt' | 'isActive';
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface AdminServiceDto {
+  id: string;
+  name: string;
+  cost: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreateServiceRequest {
+  name: string;
+  cost: number;
+}
+
+export interface UpdateServiceRequest {
+  name: string;
+  cost: number;
+  isActive?: boolean;
+}
+
+export interface PagedServicesResponse {
+  items: AdminServiceDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ServiceQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'cost' | 'createdAt' | 'isActive';
+  sortDirection?: 'asc' | 'desc';
+}
+
 export interface UpdateCustomerRequest {
   name: string;
   phoneNumber: string;
@@ -563,6 +831,112 @@ export interface UpdateCycleResponse {
   isActive: boolean;
   createdAt: string;
   updatedAt?: string | null;
+}
+
+// =============================================================================
+// PHASE 10: PARTS INVENTORY & SERVICE CATALOGUE CRUD
+// =============================================================================
+
+export interface MiscLookupItem {
+  id: string;
+  name: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  sellingPrice?: number | null;
+  gstRate?: number | null;
+  purchaseTaxRate?: number | null;
+}
+
+export interface AdminPartDto {
+  id: string;
+  name: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number | null;
+  purchaseTaxRate?: number | null;
+  hasIncompleteIdentifiers?: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreatePartRequest {
+  name: string;
+  sku: string;
+  hsnSacCode: string;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number;
+  purchaseTaxRate?: number;
+}
+
+export interface UpdatePartRequest {
+  name: string;
+  sku?: string;
+  hsnSacCode?: string;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number;
+  purchaseTaxRate?: number;
+  isActive?: boolean;
+}
+
+export interface PagedPartsResponse {
+  items: AdminPartDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PartQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'purchaseCost' | 'sellingPrice' | 'createdAt' | 'isActive';
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface AdminServiceDto {
+  id: string;
+  name: string;
+  cost: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreateServiceRequest {
+  name: string;
+  cost: number;
+}
+
+export interface UpdateServiceRequest {
+  name: string;
+  cost: number;
+  isActive?: boolean;
+}
+
+export interface PagedServicesResponse {
+  items: AdminServiceDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ServiceQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'cost' | 'createdAt' | 'isActive';
+  sortDirection?: 'asc' | 'desc';
 }
 
 export interface CompleteTicketRequest {
@@ -741,4 +1115,737 @@ export interface DashboardTicketDto {
   description?: string | null;
   createdAt: string;
   updatedAt?: string | null;
+}
+
+// =============================================================================
+// PHASE 10: PARTS INVENTORY & SERVICE CATALOGUE CRUD
+// =============================================================================
+
+export interface MiscLookupItem {
+  id: string;
+  name: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  sellingPrice?: number | null;
+  gstRate?: number | null;
+  purchaseTaxRate?: number | null;
+}
+
+export interface AdminPartDto {
+  id: string;
+  name: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number | null;
+  purchaseTaxRate?: number | null;
+  hasIncompleteIdentifiers?: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreatePartRequest {
+  name: string;
+  sku: string;
+  hsnSacCode: string;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number;
+  purchaseTaxRate?: number;
+}
+
+export interface UpdatePartRequest {
+  name: string;
+  sku?: string;
+  hsnSacCode?: string;
+  purchaseCost: number;
+  sellingPrice: number;
+  gstRate?: number;
+  purchaseTaxRate?: number;
+  isActive?: boolean;
+}
+
+export interface PagedPartsResponse {
+  items: AdminPartDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PartQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'purchaseCost' | 'sellingPrice' | 'createdAt' | 'isActive';
+  sortDirection?: 'asc' | 'desc';
+}
+
+export interface AdminServiceDto {
+  id: string;
+  name: string;
+  cost: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreateServiceRequest {
+  name: string;
+  cost: number;
+}
+
+export interface UpdateServiceRequest {
+  name: string;
+  cost: number;
+  isActive?: boolean;
+}
+
+export interface PagedServicesResponse {
+  items: AdminServiceDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ServiceQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'cost' | 'createdAt' | 'isActive';
+  sortDirection?: 'asc' | 'desc';
+}
+
+// Phase 11: Suppliers, Purchases & Inventory Valuation
+export interface SupplierDto {
+  id: string;
+  name: string;
+  phone: string;
+  address?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface CreateSupplierRequest {
+  name: string;
+  phone: string;
+  address?: string | null;
+}
+
+export interface UpdateSupplierRequest {
+  name: string;
+  phone: string;
+  address?: string | null;
+  isActive?: boolean;
+}
+
+export interface PagedSuppliersResponse {
+  items: SupplierDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface SupplierQueryParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  isActive?: boolean | null;
+  sortBy?: 'name' | 'phone' | 'isActive' | 'createdAt';
+  sortDirection?: 'asc' | 'desc';
+}
+
+export type PurchaseTaxMode = 'Exclusive' | 'Inclusive';
+export type PurchaseTaxEligibility = 'Unknown' | 'Eligible' | 'Ineligible';
+export type PurchasePaymentMethod = 'Cash' | 'UPI';
+
+export interface PurchaseLineInput {
+  productId: string;
+  quantity: number;
+  enteredUnitCost: number;
+  taxMode: PurchaseTaxMode;
+  gstRate: number;
+}
+
+export interface CreatePurchaseRequest {
+  serviceCenterId?: string;
+  supplierId?: string | null;
+  supplierReference?: string | null;
+  purchaseDate?: string;
+  taxEligibility?: PurchaseTaxEligibility;
+  notes?: string | null;
+  incomingBatchId?: string;
+  incomingGroupKey?: string;
+  batchIdempotencyKey?: string;
+  items: PurchaseLineInput[];
+}
+
+export interface IncomingBatchGroupInput {
+  groupKey?: string;
+  supplierId?: string | null;
+  supplierReference?: string | null;
+  purchaseDate?: string;
+  taxEligibility?: PurchaseTaxEligibility;
+  notes?: string | null;
+  items: PurchaseLineInput[];
+}
+
+export interface CreateIncomingBatchRequest {
+  serviceCenterId?: string;
+  batchIdempotencyKey?: string;
+  groups: IncomingBatchGroupInput[];
+}
+
+export interface IncomingBatchGroupResponse {
+  purchaseId: string;
+  incomingGroupKey: string;
+  supplierId?: string | null;
+  supplierName: string;
+  purchaseNumber: string;
+  supplierReference?: string | null;
+  purchaseDate: string;
+  status: 'Draft' | 'Posted';
+  taxEligibility: PurchaseTaxEligibility;
+  subTotalBase: number;
+  totalTaxAmount: number;
+  recoverableTaxAmount: number;
+  nonRecoverableTaxAmount: number;
+  grandTotal: number;
+  createdAt: string;
+  items: PurchaseLineDto[];
+}
+
+export interface CreateIncomingBatchResponse {
+  incomingBatchId: string;
+  serviceCenterId: string;
+  serviceCenterName: string;
+  idempotentReplay: boolean;
+  totalGroups: number;
+  batchGrandTotal: number;
+  groups: IncomingBatchGroupResponse[];
+}
+
+export interface PostIncomingBatchRequest {
+  incomingBatchId?: string;
+  purchaseIds?: string[];
+  paymentMethod: PurchasePaymentMethod;
+  paymentReference?: string | null;
+  idempotencyKey?: string;
+}
+
+export interface PostIncomingBatchResponse {
+  incomingBatchId?: string | null;
+  idempotentReplay: boolean;
+  postedCount: number;
+  batchGrandTotal: number;
+  purchases: PostPurchaseResponse[];
+}
+
+export interface PostPurchaseRequest {
+  paymentMethod: PurchasePaymentMethod;
+  paymentReference?: string | null;
+  paidAmount?: number;
+  idempotencyKey?: string;
+}
+
+export interface PostPurchaseResponse {
+  purchaseId: string;
+  purchaseNumber: string;
+  status: string;
+  grandTotal: number;
+  paidAmount: number;
+  paymentMethod: string;
+  postedAt: string;
+  journalEntryId: string;
+  idempotentReplay: boolean;
+}
+
+export interface PurchaseLineDto {
+  id: string;
+  productId: string;
+  productName: string;
+  sku?: string | null;
+  hsnSacCode?: string | null;
+  quantity: number;
+  taxMode: PurchaseTaxMode;
+  enteredUnitCost: number;
+  gstRate: number;
+  baseAmount: number;
+  taxAmount: number;
+  grossAmount: number;
+  inventoryCostAmount: number;
+  unitInventoryCost: number;
+}
+
+export interface PurchaseListItemDto {
+  id: string;
+  serviceCenterId: string;
+  serviceCenterName: string;
+  supplierId?: string | null;
+  supplierName: string;
+  purchaseNumber: string;
+  supplierReference?: string | null;
+  purchaseDate: string;
+  status: 'Draft' | 'Posted';
+  taxEligibility: PurchaseTaxEligibility;
+  subTotalBase: number;
+  totalTaxAmount: number;
+  recoverableTaxAmount: number;
+  nonRecoverableTaxAmount: number;
+  grandTotal: number;
+  paymentMethod?: string | null;
+  paidAmount: number;
+  postedAt?: string | null;
+  createdAt: string;
+}
+
+export interface PurchaseDetailDto extends PurchaseListItemDto {
+  paymentReference?: string | null;
+  notes?: string | null;
+  postedBy?: string | null;
+  journalEntryId?: string | null;
+  createdBy: string;
+  items: PurchaseLineDto[];
+}
+
+export interface PagedPurchasesResponse {
+  items: PurchaseListItemDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PurchaseQueryParams {
+  page?: number;
+  pageSize?: number;
+  serviceCenterId?: string;
+  supplierId?: string;
+  status?: string;
+  fromDate?: string;
+  toDate?: string;
+  search?: string;
+}
+
+export interface InventorySummaryDto {
+  totalSkus: number;
+  outOfStockCount: number;
+  lowStockCount: number;
+  unknownValuationCount: number;
+  profitReportingBlocked: boolean;
+  totalInventoryValue?: number | null;
+}
+
+export interface InventoryItemDto {
+  id: string;
+  serviceCenterId: string;
+  serviceCenterName: string;
+  productId: string;
+  productName: string;
+  sku?: string | null;
+  category?: string | null;
+  sellingPrice: number;
+  quantityOnHand: number;
+  reservedQuantity?: number;
+  availableQuantity?: number;
+  reorderThreshold: number;
+  stockAlertStatus: 'InStock' | 'LowStock' | 'OutOfStock';
+  averageUnitCost?: number | null;
+  totalInventoryValue?: number | null;
+  valuationStatus: 'NoStock' | 'Known' | 'Unknown';
+  lastRestockedAt?: string | null;
+  updatedAt: string;
+}
+
+export interface InventoryTransactionDto {
+  id: string;
+  transactionType: string;
+  quantityChange: number;
+  quantityAfter: number;
+  referenceNumber?: string | null;
+  unitCost?: number | null;
+  totalCost?: number | null;
+  purchaseId?: string | null;
+  ticketId?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface InventoryDetailDto extends InventoryItemDto {
+  recentTransactions: InventoryTransactionDto[];
+}
+
+export interface PagedInventoryResponse {
+  items: InventoryItemDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  summary: InventorySummaryDto;
+}
+
+export interface InventoryQueryParams {
+  page?: number;
+  pageSize?: number;
+  serviceCenterId?: string;
+  stockStatus?: 'all' | 'low' | 'out' | 'in';
+  valuationStatus?: 'all' | 'Known' | 'Unknown' | 'NoStock';
+  search?: string;
+}
+
+export interface UpdateInventoryThresholdResponse {
+  id: string;
+  quantityOnHand: number;
+  reorderThreshold: number;
+  stockAlertStatus: 'InStock' | 'LowStock' | 'OutOfStock';
+  updatedAt: string;
+}
+
+// Phase 12: Workshop Billing, Invoices, Advances & Settlements
+export type InvoiceTaxMode = 'Exclusive' | 'Inclusive';
+export type InvoiceItemType = 'Service' | 'Part' | 'Fee' | 'Other';
+export type BillingPaymentMethod = 'Cash' | 'UPI';
+
+export interface InvoiceItemInput {
+  itemType: InvoiceItemType;
+  description: string;
+  hsnSacCode?: string | null;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  gstRate: number;
+  productId?: string | null;
+  serviceId?: string | null;
+  ticketPartId?: string | null;
+}
+
+export interface CreateInvoiceRequest {
+  ticketId: string;
+  taxMode: InvoiceTaxMode;
+  notes?: string | null;
+  items: InvoiceItemInput[];
+}
+
+export interface UpdateInvoiceRequest {
+  taxMode: InvoiceTaxMode;
+  notes?: string | null;
+  items: InvoiceItemInput[];
+}
+
+export interface InvoiceCreateResponse {
+  id: string;
+  ticketId: string;
+  serviceCenterId: string;
+  invoiceNumber: string;
+  invoiceStatus: string;
+  subTotal: number;
+  discountAmount: number;
+  taxableAmount: number;
+  totalTaxAmount: number;
+  grandTotal: number;
+  dueAmount: number;
+  createdAt: string;
+}
+
+export interface IssueInvoiceResponse {
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceStatus: string;
+  paymentStatus: string;
+  grandTotal: number;
+  advanceAppliedAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  hasUnknownCost: boolean;
+  issuedAt: string;
+  idempotentReplay: boolean;
+}
+
+export interface PayInvoiceRequest {
+  paymentMethod: BillingPaymentMethod;
+  amount: number;
+  transactionReference?: string | null;
+  notes?: string | null;
+  idempotencyKey?: string;
+}
+
+export interface PayInvoiceResponse {
+  paymentId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  paymentMethod: string;
+  amount: number;
+  invoiceStatus: string;
+  paymentStatus: string;
+  dueAmount: number;
+  paidAt: string;
+  journalEntryId: string;
+  idempotentReplay: boolean;
+}
+
+export interface InvoiceListItemDto {
+  id: string;
+  ticketId: string;
+  ticketNumber?: string | null;
+  serviceCenterId: string;
+  serviceCenterName: string;
+  invoiceNumber: string;
+  customerName: string;
+  customerPhone: string;
+  bicycleSnapshot?: string | null;
+  subTotal: number;
+  discountAmount: number;
+  taxableAmount: number;
+  totalTaxAmount: number;
+  grandTotal: number;
+  advanceAppliedAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  invoiceStatus: string;
+  paymentStatus: string;
+  hasUnknownCost: boolean;
+  issuedAt?: string | null;
+  createdAt: string;
+}
+
+export interface InvoiceLineDto {
+  id: string;
+  itemType: InvoiceItemType;
+  description: string;
+  hsnSacCode?: string | null;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  taxableValue: number;
+  gstRate: number;
+  taxAmount: number;
+  totalAmount: number;
+  productId?: string | null;
+  serviceId?: string | null;
+  unitCostSnapshot?: number | null;
+  totalCostSnapshot?: number | null;
+  costValuationStatus?: string | null;
+}
+
+export interface InvoicePaymentDto {
+  id: string;
+  paymentMethod: string;
+  transactionReference?: string | null;
+  amount: number;
+  paymentStatus: string;
+  paidAt: string;
+  notes?: string | null;
+}
+
+export interface InvoiceDetailDto extends InvoiceListItemDto {
+  serviceCenterAddress: string;
+  serviceCenterPhone: string;
+  customerEmail?: string | null;
+  customerAddress?: string | null;
+  taxMode: InvoiceTaxMode;
+  isLocked: boolean;
+  journalEntryId?: string | null;
+  cogsJournalEntryId?: string | null;
+  notes?: string | null;
+  items: InvoiceLineDto[];
+  payments: InvoicePaymentDto[];
+}
+
+export interface PagedInvoicesResponse {
+  items: InvoiceListItemDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface InvoiceQueryParams {
+  page?: number;
+  pageSize?: number;
+  serviceCenterId?: string;
+  ticketId?: string;
+  customerId?: string;
+  status?: string;
+  fromDate?: string;
+  toDate?: string;
+  search?: string;
+}
+
+export interface TicketAdvanceDto {
+  id: string;
+  ticketId: string;
+  paymentMethod: string;
+  amount: number;
+  appliedAmount: number;
+  paymentReference?: string | null;
+  notes?: string | null;
+  receivedAt: string;
+  journalEntryId?: string | null;
+  idempotentReplay?: boolean;
+}
+
+export interface RecordTicketAdvanceRequest {
+  paymentMethod: BillingPaymentMethod;
+  amount: number;
+  paymentReference?: string | null;
+  notes?: string | null;
+  idempotencyKey?: string;
+}
+
+// Phase 13: Accounts, Finance, Expenses & GST
+export interface CompletenessStatusDto {
+  hasUnknownCost: boolean;
+  unknownStockCount: number;
+  unknownInvoiceCount: number;
+  hasRecordedExpenses: boolean;
+  profitBlocked: boolean;
+  warnings: string[];
+}
+
+export interface AccountsDashboardDto {
+  fromDate: string;
+  toDate: string;
+  period: string;
+  asOfUtc: string;
+  serviceCenterId?: string | null;
+  recordedSalesExclTax: number;
+  recordedPurchases: number;
+  recordedExpenses: number;
+  knownStockValue?: number | null;
+  outstandingReceivable: number;
+  inputTaxRecorded: number;
+  outputTaxProvisional: number;
+  grossRecordedProfit?: number | null;
+  netRecordedProfit?: number | null;
+  completeness: CompletenessStatusDto;
+}
+
+export interface TrialBalanceRowDto {
+  accountId: string;
+  code: string;
+  name: string;
+  accountType: string;
+  normalBalance: string;
+  openingDebit: number;
+  openingCredit: number;
+  periodDebit: number;
+  periodCredit: number;
+  closingDebit: number;
+  closingCredit: number;
+}
+
+export interface TrialBalanceDto {
+  fromDate: string;
+  toDate: string;
+  asOfUtc: string;
+  rows: TrialBalanceRowDto[];
+  totalClosingDebit: number;
+  totalClosingCredit: number;
+  isBalanced: boolean;
+  headerLineDiscrepancyCount: number;
+  completeness: CompletenessStatusDto;
+}
+
+export interface ProfitLossDto {
+  fromDate: string;
+  toDate: string;
+  asOfUtc: string;
+  serviceRevenue: number;
+  partsRevenue: number;
+  totalRevenue: number;
+  recordedCogs?: number | null;
+  totalOperatingExpenses: number;
+  grossProfit?: number | null;
+  netProfit?: number | null;
+  authoritativeProfitAvailable: boolean;
+  completeness: CompletenessStatusDto;
+}
+
+export interface BalanceSheetLineDto {
+  code: string;
+  name: string;
+  amount: number;
+}
+
+export interface BalanceSheetDto {
+  asOfDate: string;
+  asOfUtc: string;
+  assets: BalanceSheetLineDto[];
+  liabilities: BalanceSheetLineDto[];
+  equity: BalanceSheetLineDto[];
+  totalAssets: number;
+  totalLiabilities: number;
+  totalEquity: number;
+  isBalanced: boolean;
+  totalsAuthoritative: boolean;
+  basisCaveat: string;
+  completeness: CompletenessStatusDto;
+}
+
+export interface CashFlowMovementDto {
+  category: string;
+  description: string;
+  inflow: number;
+  outflow: number;
+}
+
+export interface CashFlowDto {
+  fromDate: string;
+  toDate: string;
+  asOfUtc: string;
+  openingCashAndUpi: number;
+  closingCashAndUpi: number;
+  netMovement: number;
+  movements: CashFlowMovementDto[];
+  completeness: CompletenessStatusDto;
+}
+
+export interface ExpenseCategoryDto {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface ExpenseItemDto {
+  id: string;
+  expenseNumber: string;
+  expenseDate: string;
+  serviceCenterId: string;
+  serviceCenterName: string;
+  categoryId: string;
+  categoryName: string;
+  description: string;
+  amount: number;
+  paymentMethod: 'Cash' | 'UPI';
+  paymentReference?: string | null;
+  status: string;
+  journalEntryId: string;
+  createdAt: string;
+}
+
+export interface CreateExpenseRequest {
+  serviceCenterId?: string;
+  expenseDate?: string;
+  categoryId: string;
+  description: string;
+  amount: number;
+  paymentMethod: 'Cash' | 'UPI';
+  paymentReference?: string | null;
+  idempotencyKey?: string;
+}
+
+export interface AccountsFilterParams {
+  period?: 'weekly' | 'monthly' | 'fy' | 'custom';
+  fromDate?: string;
+  toDate?: string;
+  serviceCenterId?: string;
+  page?: number;
+  pageSize?: number;
 }
